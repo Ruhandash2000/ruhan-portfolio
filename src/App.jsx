@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const navigation = [
   { label: 'About', href: '#about' },
@@ -27,6 +27,16 @@ const toolGroups = [
     detail: 'Backend services, containers, and interface design',
     tools: ['Supabase', 'Docker Desktop', 'Git', 'GitHub', 'Figma', 'Tailwind CSS', 'Radix UI'],
   },
+];
+
+const foundations = [
+  'Data structures',
+  'Algorithms',
+  'Databases',
+  'Operating systems',
+  'Networking',
+  'AI',
+  'Digital Image Processing',
 ];
 
 const studyAreas = [
@@ -92,36 +102,109 @@ function SiteHeader() {
 
   const closeMenu = () => setMenuOpen(false);
 
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [menuOpen]);
+
   return (
-    <header className="site-header">
-      <a className="wordmark" href="#home" aria-label="Ruhan, home" onClick={closeMenu}>R<span>.</span></a>
-      <nav className="desktop-nav" aria-label="Main navigation">
-        {navigation.map((item) => <a key={item.href} href={item.href}>{item.label}</a>)}
-      </nav>
-      <span className="header-note">CSE / 01—04</span>
-      <button
-        className="menu-toggle"
-        type="button"
-        aria-expanded={menuOpen}
-        aria-controls="mobile-menu"
-        onClick={() => setMenuOpen(!menuOpen)}
-      >
-        <span>{menuOpen ? 'Close' : 'Menu'}</span>
-        <span className={menuOpen ? 'menu-glyph menu-glyph--open' : 'menu-glyph'} aria-hidden="true"><i /><i /></span>
-      </button>
-      {menuOpen && (
-        <nav className="mobile-nav" id="mobile-menu" aria-label="Mobile navigation">
-          {navigation.map((item) => <a key={item.href} href={item.href} onClick={closeMenu}>{item.label}<ArrowIcon diagonal /></a>)}
+    <>
+      <header className="site-header">
+        <a className="wordmark" href="#home" aria-label="Ruhan, home" onClick={closeMenu}>R<span>.</span></a>
+        <nav className="desktop-nav" aria-label="Main navigation">
+          {navigation.map((item) => <a key={item.href} href={item.href}>{item.label}</a>)}
         </nav>
-      )}
-    </header>
+        <span className="header-note">CSE / 01—04</span>
+        <button
+          className="menu-toggle"
+          type="button"
+          aria-expanded={menuOpen}
+          aria-controls="mobile-menu"
+          onClick={() => setMenuOpen(!menuOpen)}
+        >
+          <span>{menuOpen ? 'Close' : 'Menu'}</span>
+          <span className={menuOpen ? 'menu-glyph menu-glyph--open' : 'menu-glyph'} aria-hidden="true"><i /><i /></span>
+        </button>
+        {menuOpen && (
+          <nav className="mobile-nav" id="mobile-menu" aria-label="Mobile navigation">
+            {navigation.map((item) => <a key={item.href} href={item.href} onClick={closeMenu}>{item.label}<ArrowIcon diagonal /></a>)}
+          </nav>
+        )}
+      </header>
+      {menuOpen && <div className="mobile-backdrop" aria-hidden="true" onClick={closeMenu} />}
+    </>
+  );
+}
+
+function ProjectDemoVideo() {
+  const videoRef = useRef(null);
+  const [isPaused, setIsPaused] = useState(false);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion) {
+      video.pause();
+      setIsPaused(true);
+    } else {
+      video.play().catch(() => {
+        setIsPaused(true);
+      });
+    }
+  }, []);
+
+  const togglePlayback = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.paused) {
+      video.play().then(() => setIsPaused(false)).catch(() => {});
+    } else {
+      video.pause();
+      setIsPaused(true);
+    }
+  };
+
+  return (
+    <div className="project-art project-art--video">
+      <span className="project-art__index" aria-hidden="true">01</span>
+      <video
+        ref={videoRef}
+        className="project-video"
+        src="/videos/neo-cash-ai-demo.mp4"
+        poster="/images/neo-cash-ai-poster.png"
+        autoPlay
+        loop
+        muted
+        playsInline
+        preload="metadata"
+        aria-label="Neo Cash AI animated presentation walkthrough"
+      />
+      <button
+        type="button"
+        className="project-art__control"
+        onClick={togglePlayback}
+        aria-pressed={isPaused}
+        aria-label={isPaused ? 'Play Neo Cash AI presentation animation' : 'Pause Neo Cash AI presentation animation'}
+      >
+        {isPaused ? 'Play deck ▶' : 'Pause deck ❚❚'}
+      </button>
+    </div>
   );
 }
 
 function SectionHeading({ number, eyebrow, title, summary }) {
   return (
     <div className="section-heading">
-      <div className="section-heading__meta"><span>{number}</span><span>{eyebrow}</span></div>
+      <div className="section-heading__meta">
+        <span>{number}</span>
+        <span className="meta-sep" aria-hidden="true">/</span>
+        <span>{eyebrow}</span>
+      </div>
       <div className="section-heading__main">
         <h2>{title}</h2>
         {summary && <p>{summary}</p>}
@@ -139,8 +222,12 @@ function App() {
       <main id="main">
         <section className="hero" id="home" aria-labelledby="hero-title">
           <div className="hero-topline">
-            <p><span className="status-dot" /> Computer Science &amp; Engineering student</p>
-            <p>Learning by building · Portfolio 2026</p>
+            <p><span className="status-dot" aria-hidden="true" /> Computer Science &amp; Engineering student</p>
+            <p className="hero-topline__meta">
+              <span>Learning by building</span>
+              <span className="meta-dot" aria-hidden="true">·</span>
+              <span>Portfolio 2026</span>
+            </p>
           </div>
           <div className="hero-stage">
             <div className="hero-side-note hero-side-note--left">Curious about<br />how things work.</div>
@@ -180,7 +267,7 @@ function App() {
             <p>I’ve worked on student admission verification, wallet and fee workflows, and administrator tools. My studies span programming, algorithms, databases, operating systems, networks, AI, and the Digital Image Processing elective I selected.</p>
             <a className="text-link" href="#studies">Explore my learning path <ArrowIcon /></a>
           </div>
-          <div className="intro-stamp"><span>Always</span><strong>learning<br />by doing</strong><span>↘</span></div>
+          <div className="intro-stamp" aria-hidden="true"><span>Always</span><strong>learning<br />by doing</strong><span>↘</span></div>
         </section>
 
         <section className="toolkit-section frame-section" id="toolkit">
@@ -193,7 +280,10 @@ function App() {
           <div className="tool-grid">
             {toolGroups.map((group) => (
               <article className="tool-card" key={group.index}>
-                <div className="tool-card__top"><span>{group.index}</span><span className="tool-card__mark">↗</span></div>
+                <div className="tool-card__top">
+                  <span>{group.index}</span>
+                  <span className="tool-card__count">{group.tools.length} items</span>
+                </div>
                 <h3>{group.title}</h3>
                 <p>{group.detail}</p>
                 <div className="tag-list" aria-label={group.title + ' technologies'}>
@@ -204,7 +294,9 @@ function App() {
           </div>
           <div className="foundation-strip">
             <span className="foundation-strip__label">CSE foundations</span>
-            <p>Data structures <b>·</b> Algorithms <b>·</b> Databases <b>·</b> Operating systems <b>·</b> Networking <b>·</b> AI <b>·</b> Digital Image Processing</p>
+            <ul className="foundation-list" aria-label="CSE foundations">
+              {foundations.map((item) => <li key={item}>{item}</li>)}
+            </ul>
           </div>
         </section>
 
@@ -218,12 +310,15 @@ function App() {
           <div className="project-grid">
             {projects.map((project) => (
               <article className="project-card" key={project.index}>
-                <div className={'project-art ' + project.style} aria-hidden="true">
-                  <span className="project-art__index">{project.index}</span>
-                  {project.index === '01' && <div className="browser-art"><div className="browser-art__bar"><i /><i /><i /></div><div className="browser-art__body"><span /><span /><b>NEO<br />CASH AI</b><i /></div></div>}
-                  {project.index === '02' && <div className="code-art"><span>01&nbsp; R. / PORTFOLIO</span><span>02&nbsp; React 19 · Vite 6</span><span>03&nbsp; Responsive layouts</span><span>04&nbsp; Accessible navigation</span><b>R.</b></div>}
-                  <span className="project-art__label">Illustrative visual</span>
-                </div>
+                {project.index === '01' ? (
+                  <ProjectDemoVideo />
+                ) : (
+                  <div className={'project-art ' + project.style} aria-hidden="true">
+                    <span className="project-art__index">{project.index}</span>
+                    <div className="code-art"><span>01&nbsp; R. / PORTFOLIO</span><span>02&nbsp; React 19 · Vite 6</span><span>03&nbsp; Responsive layouts</span><span>04&nbsp; Accessible navigation</span><b>R.</b></div>
+                    <span className="project-art__label">Illustrative visual</span>
+                  </div>
+                )}
                 <div className="project-info">
                   <div className="project-info__meta"><span>{project.type}</span><span>{project.index} / 02</span></div>
                   <h3>{project.title}</h3>
@@ -247,13 +342,12 @@ function App() {
             summary="My CSE curriculum moves from programming basics to systems, AI, web engineering, and image processing."
           />
           <div className="study-table">
-            <div className="study-table__head"><span>YEAR</span><span>FOCUS</span><span>SELECTED TOPICS</span><span aria-hidden="true">↘</span></div>
+            <div className="study-table__head"><span>YEAR</span><span>FOCUS</span><span>SELECTED TOPICS</span></div>
             {studyAreas.map((area) => (
               <article className="study-row" key={area.year}>
                 <span className="study-year">{area.year}</span>
                 <h3>{area.title}</h3>
                 <p>{area.topics}</p>
-                <span className="study-arrow" aria-hidden="true">↘</span>
               </article>
             ))}
           </div>
@@ -263,12 +357,12 @@ function App() {
             <span>Final examinations completed October 2026; results pending.</span>
           </div>
           <div className="dip-feature">
-            <div className="dip-feature__index">ELECTIVE / 04</div>
-            <div>
+            <div className="dip-feature__title">
               <p className="section-kicker">A subject I chose</p>
               <h3>Digital Image<br /><span>Processing.</span></h3>
             </div>
             <div className="dip-feature__copy">
+              <div className="dip-feature__index">ELECTIVE / 04</div>
               <p>Image enhancement, filtering, restoration, color models, compression, and segmentation.</p>
               <div className="dip-visual" aria-hidden="true"><span /><span /><span /><span /><span /><span /><span /><span /><span /></div>
             </div>
@@ -283,10 +377,9 @@ function App() {
           <div className="contact-copy">
             <p>I’m open to conversations about projects, internships, and opportunities to learn by building.</p>
             <a className="contact-email" href="mailto:Ruhandashdibya.ed@gmail.com">Ruhandashdibya.ed@gmail.com</a>
-            <a className="contact-button" href="mailto:Ruhandashdibya.ed@gmail.com" aria-label="Send an email to Ruhandashdibya.ed@gmail.com">Email me <ArrowIcon diagonal /></a>
-            <div className="contact-downloads" aria-label="Download my CV or resume">
-              <a className="download-link" href="/documents/Ruhan_Dash_Dibya_CV.docx" download>Download CV <span aria-hidden="true">↓</span></a>
-              <a className="download-link" href="/documents/Ruhan_Dash_Dibya_Resume.docx" download>Download Resume <span aria-hidden="true">↓</span></a>
+            <div className="contact-actions">
+              <a className="contact-button" href="mailto:Ruhandashdibya.ed@gmail.com" aria-label="Send an email to Ruhandashdibya.ed@gmail.com">Email me <ArrowIcon diagonal /></a>
+              <a className="download-link" href="/documents/Ruhan_Dash_Dibya_Resume.pdf" download="Ruhan_Dash_Dibya_Resume.pdf">Download Resume <span aria-hidden="true">↓</span></a>
             </div>
           </div>
           <div className="contact-side">CURRENTLY<br />LEARNING &amp; BUILDING<br /><span>✳</span></div>
