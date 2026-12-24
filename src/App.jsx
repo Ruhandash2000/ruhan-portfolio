@@ -14,16 +14,20 @@ import {
 import { getToolIcon } from './data/toolIcons.jsx';
 import { useActiveSection } from './hooks/useActiveSection.js';
 import { useMobileWave } from './hooks/useMobileWave.js';
+import { usePianoHover } from './hooks/usePianoHover.js';
 import { useSmoothScroll } from './hooks/useSmoothScroll.js';
 import { useTheme } from './hooks/useTheme.js';
 import { useWaterRipple } from './hooks/useWaterRipple.js';
 import { ArrowIcon } from './components/Icons.jsx';
+import { AudioControl } from './components/AudioControl.jsx';
 import { LoadingScreen } from './components/LoadingScreen.jsx';
 import { ProjectDemoVideo } from './components/ProjectDemoVideo.jsx';
 import { Reveal } from './components/Reveal.jsx';
 import { SectionHeading } from './components/SectionHeading.jsx';
 import { SiteFooter } from './components/SiteFooter.jsx';
 import { SiteHeader } from './components/SiteHeader.jsx';
+import { audioManager } from './utils/audioManager.js';
+import { playLampSwitchSound } from './utils/lampAudio.js';
 
 const EASE = [0.22, 1, 0.36, 1];
 const VIEWPORT = { once: true, amount: 0.14 };
@@ -34,10 +38,43 @@ function App() {
   useWaterRipple();
   useMobileWave();
   const [isLoading, setIsLoading] = useState(true);
+  usePianoHover(!isLoading);
   const heroStageRef = useRef(null);
   const sectionIds = useMemo(() => navigation.map((item) => item.id), []);
   const activeSection = useActiveSection(sectionIds);
   const heroReady = !isLoading;
+
+  useEffect(() => {
+    audioManager.setContext({ theme, isLoading });
+    audioManager.unlockAndPlay();
+  }, [isLoading, theme]);
+
+  useEffect(() => {
+    const tryStart = () => {
+      if (!audioManager.getState().playing) {
+        audioManager.unlockAndPlay();
+      }
+    };
+    tryStart();
+    window.addEventListener('click', tryStart, { passive: true });
+    window.addEventListener('pointerdown', tryStart, { passive: true });
+    window.addEventListener('pointerup', tryStart, { passive: true });
+    window.addEventListener('touchstart', tryStart, { passive: true });
+    window.addEventListener('keydown', tryStart, { passive: true });
+    return () => {
+      window.removeEventListener('click', tryStart);
+      window.removeEventListener('pointerdown', tryStart);
+      window.removeEventListener('pointerup', tryStart);
+      window.removeEventListener('touchstart', tryStart);
+      window.removeEventListener('keydown', tryStart);
+    };
+  }, []);
+
+  const handleToggleTheme = (event) => {
+    const nextTheme = theme === 'light' ? 'dark' : 'light';
+    playLampSwitchSound(nextTheme);
+    toggleTheme(event);
+  };
 
   useEffect(() => {
     const stage = heroStageRef.current;
@@ -92,7 +129,7 @@ function App() {
       )}
       <div className="site-shell">
         <a className="skip-link" href="#main">Skip to content</a>
-        <SiteHeader theme={theme} onToggleTheme={toggleTheme} activeSection={activeSection} />
+        <SiteHeader theme={theme} onToggleTheme={handleToggleTheme} activeSection={activeSection} />
 
         <main id="main">
           {/* ============================================================
@@ -495,6 +532,7 @@ function App() {
         </main>
 
         <SiteFooter />
+        <AudioControl />
       </div>
     </MotionConfig>
   );

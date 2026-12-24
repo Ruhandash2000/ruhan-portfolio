@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { TOOL_BRANDS } from '../data/portfolio.js';
 import { TOOL_ICONS } from '../data/toolIcons.jsx';
+import { audioManager } from '../utils/audioManager.js';
+import { createPreloaderAudio } from '../utils/preloaderAudio.js';
 import { BrandMark } from './Icons.jsx';
 
 const EASE_OUT = [0.22, 1, 0.36, 1];
@@ -59,6 +61,7 @@ export function LoadingScreen({ onComplete }) {
   const canvasRef = useRef(null);
   const barFillRef = useRef(null);
   const percentRef = useRef(null);
+  const audioRef = useRef(null);
   const ripplesRef = useRef([]);
   const pointerRef = useRef({ x: -999, y: -999, lastX: -999, lastY: -999, active: false });
   const isPointerDownRef = useRef(false);
@@ -76,6 +79,18 @@ export function LoadingScreen({ onComplete }) {
     caughtIconRef.current = caughtIcon;
     isHeldRef.current = Boolean(caughtIcon || isBadgeHeld || isPointerDownRef.current);
   }, [caughtIcon, isBadgeHeld]);
+
+  /* Tool-icon catch/tension/blast audio lifecycle (only initializes when an icon is actually caught) */
+  useEffect(() => {
+    const audio = createPreloaderAudio();
+    audioRef.current = audio;
+
+    return () => {
+      audioManager.setDuck(false, 1, 320);
+      audio.destroy();
+      audioRef.current = null;
+    };
+  }, []);
 
   /* Real-time escalating desperation tremor + gradual brand-color tension (0 -> 1) */
   useEffect(() => {
@@ -101,6 +116,7 @@ export function LoadingScreen({ onComplete }) {
       if (toolEl) {
         toolEl.style.setProperty('--tension', easeP.toFixed(3));
       }
+      audioRef.current?.setTension(easeP);
 
       if (el) {
         const pullMag = 1.5 + easeP * 8;
@@ -291,9 +307,19 @@ export function LoadingScreen({ onComplete }) {
           setProgressDom(1, '100%');
           syncEdgeFlags(false, false);
 
+          const hadCaughtIcon = Boolean(caughtIconRef.current);
           const shouldBlast = isHeldRef.current || postOrbitHoldMs > 0;
           if (shouldBlast) {
             setIsBlasting(true);
+            if (hadCaughtIcon) {
+              const theme =
+                document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+              audioRef.current?.playBlast(theme);
+              audioManager.setDuck(false, 1, 380);
+            }
+            if (typeof navigator !== 'undefined' && navigator.vibrate) {
+              navigator.vibrate([12, 24, 16]);
+            }
             const stage = stageRef.current;
             if (stage) {
               const rect = stage.getBoundingClientRect();
@@ -373,6 +399,10 @@ export function LoadingScreen({ onComplete }) {
       pullOffsetRef.current = { x: 0, y: 0 };
       setCaughtIcon(null);
       setPullOffset({ x: 0, y: 0 });
+      const theme =
+        document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+      audioRef.current?.playBlast(theme);
+      audioManager.setDuck(false, 1, 380);
 
       if (forceReleasePointer) {
         isPointerDownRef.current = false;
@@ -428,6 +458,14 @@ export function LoadingScreen({ onComplete }) {
       setCaughtIcon(next);
       setPullOffset({ x: 0, y: 0 });
       spawnRipple(clientX, clientY, true);
+
+      const theme =
+        document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+      audioRef.current?.startCatch(name, theme);
+      audioManager.setDuck(true, 0.5, 240);
+      if (typeof navigator !== 'undefined' && navigator.vibrate) {
+        navigator.vibrate(14);
+      }
     },
     [spawnRipple],
   );
@@ -439,7 +477,9 @@ export function LoadingScreen({ onComplete }) {
       pointerRef.current = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, active: true };
       spawnRipple(e.clientX, e.clientY, true);
 
-      if (!caughtIconRef.current) {
+      if (caughtIconRef.current) {
+        audioRef.current?.unlock();
+      } else {
         const el = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('[data-tool-name]');
         const toolName = el?.getAttribute('data-tool-name');
         if (toolName && isElementCatchable(el)) {
