@@ -31,8 +31,17 @@
     <script>
       (function () {
         try {
-          var saved = localStorage.getItem('ruhan-theme');
-          var theme = saved === 'dark' ? 'dark' : 'light';
+          var key = 'ruhan-last-theme';
+          var prev = localStorage.getItem(key);
+          var theme =
+            prev === 'dark'
+              ? 'light'
+              : prev === 'light'
+                ? 'dark'
+                : Math.random() < 0.5
+                  ? 'dark'
+                  : 'light';
+          localStorage.setItem(key, theme);
           document.documentElement.dataset.theme = theme;
           var meta = document.querySelector('meta[name="theme-color"]');
           if (meta) meta.setAttribute('content', theme === 'dark' ? '#111210' : '#f4f4f0');

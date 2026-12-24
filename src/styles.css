@@ -98,12 +98,19 @@ body {
 }
 .preloader__ring {
   position: absolute;
-  width: 240px;
-  height: 240px;
   border: 1px dashed var(--line);
   border-radius: 50%;
-  opacity: 0.7;
   pointer-events: none;
+}
+.preloader__ring--outer {
+  width: min(76vw, 356px);
+  height: min(76vw, 356px);
+  opacity: 0.55;
+}
+.preloader__ring--inner {
+  width: min(54vw, 244px);
+  height: min(54vw, 244px);
+  opacity: 0.75;
 }
 .preloader__icons {
   position: absolute;

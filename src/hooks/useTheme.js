@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 
-const THEME_STORAGE_KEY = 'ruhan-theme';
+const THEME_STORAGE_KEY = 'ruhan-last-theme';
 
-function readStoredTheme() {
-  try {
-    return window.localStorage.getItem(THEME_STORAGE_KEY) === 'dark' ? 'dark' : 'light';
-  } catch {
-    return 'light';
+function readInitialTheme() {
+  if (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark') {
+    return 'dark';
   }
+  return 'light';
 }
 
 function applyThemeToDocument(theme) {
@@ -25,7 +24,7 @@ function applyThemeToDocument(theme) {
 }
 
 export function useTheme() {
-  const [theme, setTheme] = useState(readStoredTheme);
+  const [theme, setTheme] = useState(readInitialTheme);
 
   useEffect(() => {
     applyThemeToDocument(theme);
