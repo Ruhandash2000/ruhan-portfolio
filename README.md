@@ -14,7 +14,9 @@ src/
 ├── hooks/
 │   ├── useTheme.js             # Alternating Day/Night theme + circular lamp transition
 │   ├── useSmoothScroll.js      # Lenis momentum smooth scroll + anchor jumps
-│   └── useActiveSection.js     # Scroll-spy active link highlighting
+│   ├── useActiveSection.js     # Scroll-spy active link highlighting
+│   ├── useWaterRipple.js       # Water-ripple feedback on buttons & pills
+│   └── useMobileWave.js        # Touch-device sequential wave & glide-pop
 ├── components/
 │   ├── LoadingScreen.jsx       # Preloader animation, timing constants & 01%-100% bar
 │   ├── SiteHeader.jsx          # Sticky navbar, mobile drawer & Escape/scroll-lock

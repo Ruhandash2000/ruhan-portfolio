@@ -22,6 +22,11 @@
   --chip-bg: rgba(255, 255, 255, 0.42);
   --row-hover: rgba(255, 255, 255, 0.5);
   --backdrop: rgba(23, 24, 22, 0.28);
+  --glass-bg: rgba(255, 255, 255, 0.52);
+  --glass-border: rgba(255, 255, 255, 0.72);
+  --glass-specular: rgba(255, 255, 255, 0.9);
+  --glass-shadow: 0 18px 42px rgba(23, 24, 22, 0.1), 0 2px 8px rgba(23, 24, 22, 0.05);
+  --ripple-color: rgba(23, 24, 22, 0.16);
   --dip-bg: #171816;
   --dip-border: transparent;
   --dip-cell-active-bg: #d4ff4e;
@@ -50,6 +55,11 @@
   --chip-bg: rgba(255, 255, 255, 0.045);
   --row-hover: rgba(255, 255, 255, 0.045);
   --backdrop: rgba(0, 0, 0, 0.64);
+  --glass-bg: rgba(28, 30, 27, 0.62);
+  --glass-border: rgba(255, 255, 255, 0.16);
+  --glass-specular: rgba(255, 255, 255, 0.24);
+  --glass-shadow: 0 22px 50px rgba(0, 0, 0, 0.48), 0 2px 10px rgba(0, 0, 0, 0.3);
+  --ripple-color: rgba(242, 242, 236, 0.22);
   --dip-bg: #1b1d19;
   --dip-border: rgba(242, 242, 236, 0.22);
   --dip-cell-active-bg: #f2f2ec;
@@ -57,7 +67,16 @@
 }
 
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; background: var(--paper); }
+html {
+  scroll-behavior: smooth;
+  background: var(--paper);
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-dark) transparent;
+}
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--line-dark); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: var(--muted); }
 html.lenis, html.lenis body { height: auto; scroll-behavior: auto; }
 .lenis.lenis-smooth { scroll-behavior: auto !important; }
 body {

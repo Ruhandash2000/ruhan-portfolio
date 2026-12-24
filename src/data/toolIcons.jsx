@@ -254,3 +254,14 @@ export const TOOL_ICONS = [
     ),
   },
 ];
+
+const ICON_ALIASES = {
+  'TanStack Start/Router': 'TanStack',
+  'Vite 6': 'Vite',
+};
+
+export const TOOL_ICON_MAP = Object.fromEntries(TOOL_ICONS.map((item) => [item.name, item.svg]));
+
+export function getToolIcon(name) {
+  return TOOL_ICON_MAP[ICON_ALIASES[name] || name] || null;
+}

@@ -1,18 +1,29 @@
-/* Enables Lenis momentum smooth scrolling and smooth anchor-link jumps */
+/* Enables Lenis momentum smooth scrolling, forces Hero-top start on reload, and caps fast scroll speed */
 import { useEffect } from 'react';
 import Lenis from 'lenis';
 
 export function useSmoothScroll() {
   useEffect(() => {
+    if ('scrollRestoration' in window.history) {
+      window.history.scrollRestoration = 'manual';
+    }
+    if (window.location.hash) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+    window.scrollTo(0, 0);
+
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reducedMotion) return undefined;
 
     const lenis = new Lenis({
-      duration: 1.05,
-      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+      duration: 1.15,
+      easing: (t) => 1 - Math.pow(1 - t, 4),
       smoothWheel: true,
-      touchMultiplier: 1.4,
+      wheelMultiplier: 0.82,
+      touchMultiplier: 0.88,
     });
+
+    lenis.scrollTo(0, { immediate: true });
 
     let frameId = 0;
     const raf = (time) => {
@@ -29,8 +40,7 @@ export function useSmoothScroll() {
       const target = document.querySelector(hash);
       if (!target) return;
       event.preventDefault();
-      lenis.scrollTo(target, { offset: hash === '#home' ? 0 : -68 });
-      window.history.pushState(null, '', hash);
+      lenis.scrollTo(target, { offset: hash === '#home' ? 0 : -68, duration: 1.15 });
     };
 
     document.addEventListener('click', onAnchorClick);

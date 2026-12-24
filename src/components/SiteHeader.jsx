@@ -7,8 +7,26 @@ import { LampToggle } from './LampToggle.jsx';
 export function SiteHeader({ theme, onToggleTheme, activeSection }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButtonRef = useRef(null);
+  const progressBarRef = useRef(null);
 
   const closeMenu = () => setMenuOpen(false);
+
+  useEffect(() => {
+    const updateScrollProgress = () => {
+      const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+      const ratio = maxScroll > 0 ? Math.min(1, Math.max(0, window.scrollY / maxScroll)) : 0;
+      if (progressBarRef.current) {
+        progressBarRef.current.style.transform = `scaleX(${ratio})`;
+      }
+    };
+    updateScrollProgress();
+    window.addEventListener('scroll', updateScrollProgress, { passive: true });
+    window.addEventListener('resize', updateScrollProgress);
+    return () => {
+      window.removeEventListener('scroll', updateScrollProgress);
+      window.removeEventListener('resize', updateScrollProgress);
+    };
+  }, []);
 
   useEffect(() => {
     if (!menuOpen) return undefined;
@@ -86,6 +104,7 @@ export function SiteHeader({ theme, onToggleTheme, activeSection }) {
             ))}
           </nav>
         )}
+        <span ref={progressBarRef} className="header-scroll-progress" aria-hidden="true" />
       </header>
       {menuOpen && <div className="mobile-backdrop" aria-hidden="true" onClick={closeMenu} />}
     </>

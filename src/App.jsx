@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, MotionConfig } from 'motion/react';
 import {
   foundations,
@@ -8,11 +8,15 @@ import {
   projects,
   SITE_LINKS,
   studyAreas,
+  TOOL_BRANDS,
   toolGroups,
 } from './data/portfolio.js';
+import { getToolIcon } from './data/toolIcons.jsx';
 import { useActiveSection } from './hooks/useActiveSection.js';
+import { useMobileWave } from './hooks/useMobileWave.js';
 import { useSmoothScroll } from './hooks/useSmoothScroll.js';
 import { useTheme } from './hooks/useTheme.js';
+import { useWaterRipple } from './hooks/useWaterRipple.js';
 import { ArrowIcon } from './components/Icons.jsx';
 import { LoadingScreen } from './components/LoadingScreen.jsx';
 import { PortfolioSpecimen } from './components/PortfolioSpecimen.jsx';
@@ -28,13 +32,65 @@ const VIEWPORT = { once: true, amount: 0.14 };
 function App() {
   const { theme, toggleTheme } = useTheme();
   useSmoothScroll();
+  useWaterRipple();
+  useMobileWave();
   const [isLoading, setIsLoading] = useState(true);
+  const heroStageRef = useRef(null);
   const sectionIds = useMemo(() => navigation.map((item) => item.id), []);
   const activeSection = useActiveSection(sectionIds);
+  const heroReady = !isLoading;
+
+  useEffect(() => {
+    const stage = heroStageRef.current;
+    if (!stage) return undefined;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion) return undefined;
+
+    let rafId = 0;
+    let targetX = 0.5;
+    let targetY = 0.5;
+
+    const commit = () => {
+      rafId = 0;
+      stage.style.setProperty('--mx', `${(targetX * 100).toFixed(2)}%`);
+      stage.style.setProperty('--my', `${(targetY * 100).toFixed(2)}%`);
+      stage.style.setProperty('--px', `${((targetX - 0.5) * 16).toFixed(2)}px`);
+      stage.style.setProperty('--py', `${((targetY - 0.5) * 12).toFixed(2)}px`);
+    };
+
+    const onPointerMove = (event) => {
+      const rect = stage.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      targetX = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+      targetY = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height));
+      if (!rafId) rafId = window.requestAnimationFrame(commit);
+    };
+
+    const onPointerLeave = () => {
+      targetX = 0.5;
+      targetY = 0.5;
+      if (!rafId) rafId = window.requestAnimationFrame(commit);
+    };
+
+    stage.addEventListener('pointermove', onPointerMove, { passive: true });
+    stage.addEventListener('pointerleave', onPointerLeave, { passive: true });
+    return () => {
+      stage.removeEventListener('pointermove', onPointerMove);
+      stage.removeEventListener('pointerleave', onPointerLeave);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
 
   return (
     <MotionConfig reducedMotion="user">
-      {isLoading && <LoadingScreen onComplete={() => setIsLoading(false)} />}
+      {isLoading && (
+        <LoadingScreen
+          onComplete={() => {
+            window.scrollTo(0, 0);
+            setIsLoading(false);
+          }}
+        />
+      )}
       <div className="site-shell">
         <a className="skip-link" href="#main">Skip to content</a>
         <SiteHeader theme={theme} onToggleTheme={toggleTheme} activeSection={activeSection} />
@@ -47,17 +103,22 @@ function App() {
             <motion.div
               className="hero-topline"
               initial={{ opacity: 0, y: -8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, ease: EASE }}
+              animate={heroReady ? { opacity: 1, y: 0 } : { opacity: 0, y: -8 }}
+              transition={{ duration: 0.48, ease: EASE }}
             >
               <p><span className="status-dot" aria-hidden="true" /> B.Sc. Computer Science &amp; Engineering</p>
             </motion.div>
-            <div className="hero-stage">
+            <div ref={heroStageRef} className="hero-stage">
+              <div className="hero-spotlight" aria-hidden="true" />
+              <span className="hero-cross hero-cross--tl" aria-hidden="true">+</span>
+              <span className="hero-cross hero-cross--tr" aria-hidden="true">+</span>
+              <span className="hero-cross hero-cross--bl" aria-hidden="true">+</span>
+              <span className="hero-cross hero-cross--br" aria-hidden="true">+</span>
               <motion.div
                 className="hero-side-note hero-side-note--right"
                 initial={{ opacity: 0, y: -6 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.55, delay: 0.18, ease: EASE }}
+                animate={heroReady ? { opacity: 1, y: 0 } : { opacity: 0, y: -6 }}
+                transition={{ duration: 0.55, delay: 0.24, ease: EASE }}
               >
                 Backend Systems<br />UI/UX Design
               </motion.div>
@@ -65,17 +126,17 @@ function App() {
                 <span className="hero-phrase hero-phrase--intro">
                   <motion.span
                     className="hero-word hero-word--im"
-                    initial={{ opacity: 0, y: 18 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.6, delay: 0.05, ease: EASE }}
+                    initial={{ opacity: 0, y: 26, clipPath: 'inset(0 0 100% 0)' }}
+                    animate={heroReady ? { opacity: 1, y: 0, clipPath: 'inset(0 0 0% 0)' } : { opacity: 0, y: 26, clipPath: 'inset(0 0 100% 0)' }}
+                    transition={{ duration: 0.62, delay: 0.04, ease: EASE }}
                   >
                     I’m
                   </motion.span>
                   <motion.span
                     className="hero-word hero-word--name"
-                    initial={{ opacity: 0, y: 18 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.6, delay: 0.12, ease: EASE }}
+                    initial={{ opacity: 0, y: 26, clipPath: 'inset(0 0 100% 0)' }}
+                    animate={heroReady ? { opacity: 1, y: 0, clipPath: 'inset(0 0 0% 0)' } : { opacity: 0, y: 26, clipPath: 'inset(0 0 100% 0)' }}
+                    transition={{ duration: 0.64, delay: 0.12, ease: EASE }}
                   >
                     Ruhan
                   </motion.span>
@@ -83,17 +144,17 @@ function App() {
                 <span className="hero-phrase hero-phrase--build">
                   <motion.span
                     className="hero-word hero-word--and"
-                    initial={{ opacity: 0, y: 18 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.6, delay: 0.19, ease: EASE }}
+                    initial={{ opacity: 0, y: 26, clipPath: 'inset(0 0 100% 0)' }}
+                    animate={heroReady ? { opacity: 1, y: 0, clipPath: 'inset(0 0 0% 0)' } : { opacity: 0, y: 26, clipPath: 'inset(0 0 100% 0)' }}
+                    transition={{ duration: 0.64, delay: 0.2, ease: EASE }}
                   >
                     and I
                   </motion.span>
                   <motion.span
                     className="hero-word hero-word--build"
-                    initial={{ opacity: 0, y: 18 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.6, delay: 0.26, ease: EASE }}
+                    initial={{ opacity: 0, y: 26, clipPath: 'inset(0 0 100% 0)' }}
+                    animate={heroReady ? { opacity: 1, y: 0, clipPath: 'inset(0 0 0% 0)' } : { opacity: 0, y: 26, clipPath: 'inset(0 0 100% 0)' }}
+                    transition={{ duration: 0.64, delay: 0.28, ease: EASE }}
                   >
                     build
                   </motion.span>
@@ -101,17 +162,17 @@ function App() {
                 <span className="hero-phrase hero-phrase--idea">
                   <motion.span
                     className="hero-word hero-word--ideas"
-                    initial={{ opacity: 0, y: 18 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.6, delay: 0.33, ease: EASE }}
+                    initial={{ opacity: 0, y: 26, clipPath: 'inset(0 0 100% 0)' }}
+                    animate={heroReady ? { opacity: 1, y: 0, clipPath: 'inset(0 0 0% 0)' } : { opacity: 0, y: 26, clipPath: 'inset(0 0 100% 0)' }}
+                    transition={{ duration: 0.64, delay: 0.36, ease: EASE }}
                   >
                     ideas
                   </motion.span>
                   <motion.span
                     className="hero-word hero-word--work"
-                    initial={{ opacity: 0, y: 18 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.6, delay: 0.4, ease: EASE }}
+                    initial={{ opacity: 0, y: 26, clipPath: 'inset(0 0 100% 0)' }}
+                    animate={heroReady ? { opacity: 1, y: 0, clipPath: 'inset(0 0 0% 0)' } : { opacity: 0, y: 26, clipPath: 'inset(0 0 100% 0)' }}
+                    transition={{ duration: 0.66, delay: 0.44, ease: EASE }}
                   >
                     into code.
                   </motion.span>
@@ -120,22 +181,25 @@ function App() {
               <motion.div
                 className="hero-portrait"
                 initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
+                animate={heroReady ? { opacity: 1 } : { opacity: 0 }}
                 transition={{ duration: 0.75, delay: 0.14, ease: EASE }}
               >
-                <img
+                <motion.img
                   className="portrait-photo"
                   src={theme === 'dark' ? '/images/hero-portrait-dark.png' : '/images/hero-portrait.jpg'}
                   alt="Monochrome portrait of Ruhan"
                   fetchPriority="high"
+                  initial={{ scale: 0.96, y: 18 }}
+                  animate={heroReady ? { scale: 1, y: 0 } : { scale: 0.96, y: 18 }}
+                  transition={{ duration: 0.85, delay: 0.14, ease: EASE }}
                 />
               </motion.div>
             </div>
             <motion.div
               className="hero-bottomline"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.55, delay: 0.34, ease: EASE }}
+              initial={{ opacity: 0, y: 10 }}
+              animate={heroReady ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
+              transition={{ duration: 0.55, delay: 0.38, ease: EASE }}
             >
               <span>Backend · Web · Visual computing</span>
               <a className="hero-contact" href="#contact">Let’s talk <ArrowIcon diagonal /></a>
@@ -215,16 +279,44 @@ function App() {
                   <h3>{group.title}</h3>
                   <p>{group.detail}</p>
                   <div className="tag-list" aria-label={group.title + ' technologies'}>
-                    {group.tools.map((tool) => <span className="tag" key={tool}>{tool}</span>)}
+                    {group.tools.map((tool, toolIdx) => {
+                      const brand = TOOL_BRANDS[tool];
+                      const icon = getToolIcon(tool);
+                      return (
+                        <motion.span
+                          className={tool === 'React 19' ? 'tag tag--interactive tag--react' : 'tag tag--interactive'}
+                          key={tool}
+                          style={brand ? { '--tag-bg': brand.bg, '--tag-fg': brand.fg } : undefined}
+                          initial={{ opacity: 0, x: -8, y: 8 }}
+                          whileInView={{ opacity: 1, x: 0, y: 0 }}
+                          viewport={{ once: true, amount: 0.15 }}
+                          transition={{ duration: 0.38, delay: 0.06 + toolIdx * 0.045, ease: EASE }}
+                        >
+                          <span className="tag__sheen" aria-hidden="true" />
+                          {icon && <span className="tag__icon" aria-hidden="true">{icon}</span>}
+                          <span className="tag__label">{tool}</span>
+                        </motion.span>
+                      );
+                    })}
                   </div>
                 </motion.article>
               ))}
             </div>
-            <Reveal delay={0.1}>
+            <Reveal delay={0.08}>
               <div className="foundation-strip">
                 <span className="foundation-strip__label">CSE foundations</span>
                 <ul className="foundation-list" aria-label="CSE foundations">
-                  {foundations.map((item) => <li key={item}>{item}</li>)}
+                  {foundations.map((item, fIdx) => (
+                    <motion.li
+                      key={item}
+                      initial={{ opacity: 0, x: -10, y: 8 }}
+                      whileInView={{ opacity: 1, x: 0, y: 0 }}
+                      viewport={{ once: true, amount: 0.2 }}
+                      transition={{ duration: 0.4, delay: fIdx * 0.055, ease: EASE }}
+                    >
+                      {item}
+                    </motion.li>
+                  ))}
                 </ul>
               </div>
             </Reveal>
@@ -260,7 +352,25 @@ function App() {
                     <p>{project.description}</p>
                     {project.note && <p className="project-note">{project.note}</p>}
                     <div className="project-stack" aria-label={project.title + ' technologies'}>
-                      {project.stack.map((tool) => <span className="tag" key={tool}>{tool}</span>)}
+                      {project.stack.map((tool, toolIdx) => {
+                        const brand = TOOL_BRANDS[tool];
+                        const icon = getToolIcon(tool);
+                        return (
+                          <motion.span
+                            className={tool === 'React 19' ? 'tag tag--interactive tag--react' : 'tag tag--interactive'}
+                            key={tool}
+                            style={brand ? { '--tag-bg': brand.bg, '--tag-fg': brand.fg } : undefined}
+                            initial={{ opacity: 0, x: -8, y: 8 }}
+                            whileInView={{ opacity: 1, x: 0, y: 0 }}
+                            viewport={{ once: true, amount: 0.2 }}
+                            transition={{ duration: 0.38, delay: 0.06 + toolIdx * 0.05, ease: EASE }}
+                          >
+                            <span className="tag__sheen" aria-hidden="true" />
+                            {icon && <span className="tag__icon" aria-hidden="true">{icon}</span>}
+                            <span className="tag__label">{tool}</span>
+                          </motion.span>
+                        );
+                      })}
                     </div>
                     {project.href && (
                       <a className="project-link" href={project.href} target="_blank" rel="noreferrer">
