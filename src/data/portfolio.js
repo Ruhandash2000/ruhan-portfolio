@@ -1,3 +1,9 @@
+/*
+ * Portfolio content & links — edit this single file to update text,
+ * add new projects, swap your resume PDF, or adjust skills and studies.
+ */
+
+/* 1. External links & downloadable files */
 export const SITE_LINKS = {
   email: 'mailto:Ruhandashdibya.ed@gmail.com',
   githubProfile: 'https://github.com/Ruhandash2000',
@@ -7,6 +13,7 @@ export const SITE_LINKS = {
   resumeDownloadName: 'Ruhan_Dash_Dibya_Resume.pdf',
 };
 
+/* 2. Header & footer section links (href must match section id in App.jsx) */
 export const navigation = [
   { label: 'About', href: '#about', id: 'about' },
   { label: 'Stack', href: '#toolkit', id: 'toolkit' },

@@ -1,3 +1,4 @@
+/* Looping Neo Cash AI presentation video — auto-plays only while #work is visible in the viewport */
 import { useEffect, useRef, useState } from 'react';
 
 export function ProjectDemoVideo() {

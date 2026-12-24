@@ -1,3 +1,4 @@
+/* Enables Lenis momentum smooth scrolling and smooth anchor-link jumps */
 import { useEffect } from 'react';
 import Lenis from 'lenis';
 

@@ -1,0 +1,79 @@
+/* 01. Theme tokens (Day & Night), typography, base reset, and View Transitions */
+:root {
+  font-family: 'Space Grotesk', 'Helvetica Neue', Arial, sans-serif;
+  color: #171816;
+  background: #f4f4f0;
+  color-scheme: light;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  --paper: #f4f4f0;
+  --surface: #ebebe6;
+  --ink: #171816;
+  --muted: #575852;
+  --muted-light: #767770;
+  --line: rgba(23, 24, 22, 0.16);
+  --line-dark: rgba(23, 24, 22, 0.34);
+  --accent: #d4ff4e;
+  --accent-ink: #667e1d;
+  --status-ring: rgba(102, 126, 29, 0.16);
+  --selection-bg: #d4ff4e;
+  --selection-ink: #171816;
+  --header-bg: rgba(244, 244, 240, 0.94);
+  --chip-bg: rgba(255, 255, 255, 0.42);
+  --row-hover: rgba(255, 255, 255, 0.5);
+  --backdrop: rgba(23, 24, 22, 0.28);
+  --dip-bg: #171816;
+  --dip-border: transparent;
+  --dip-cell-active-bg: #d4ff4e;
+  --dip-cell-active-ink: #171816;
+  --serif: 'Instrument Serif', Georgia, serif;
+  --mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace;
+}
+
+:root[data-theme='dark'] {
+  color: #f2f2ec;
+  background: #111210;
+  color-scheme: dark;
+  --paper: #111210;
+  --surface: #181a17;
+  --ink: #f2f2ec;
+  --muted: #a6a79f;
+  --muted-light: #7d7f77;
+  --line: rgba(242, 242, 236, 0.14);
+  --line-dark: rgba(242, 242, 236, 0.28);
+  --accent: #f2f2ec;
+  --accent-ink: #e4e4dc;
+  --status-ring: rgba(242, 242, 236, 0.16);
+  --selection-bg: #f2f2ec;
+  --selection-ink: #111210;
+  --header-bg: rgba(17, 18, 16, 0.92);
+  --chip-bg: rgba(255, 255, 255, 0.045);
+  --row-hover: rgba(255, 255, 255, 0.045);
+  --backdrop: rgba(0, 0, 0, 0.64);
+  --dip-bg: #1b1d19;
+  --dip-border: rgba(242, 242, 236, 0.22);
+  --dip-cell-active-bg: #f2f2ec;
+  --dip-cell-active-ink: #111210;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; background: var(--paper); }
+html.lenis, html.lenis body { height: auto; scroll-behavior: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+body {
+  margin: 0;
+  min-width: 320px;
+  background: var(--paper);
+  color: var(--ink);
+  transition: background-color 260ms ease, color 260ms ease;
+}
+
+/* Native View Transitions API: circular lamp light wave */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(root) { z-index: 1; }
+::view-transition-new(root) { z-index: 9999; }
+

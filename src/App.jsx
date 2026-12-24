@@ -40,6 +40,9 @@ function App() {
         <SiteHeader theme={theme} onToggleTheme={toggleTheme} activeSection={activeSection} />
 
         <main id="main">
+          {/* ============================================================
+              00 / HERO — Main headline, portrait, and quick actions
+             ============================================================ */}
           <section className="hero" id="home" aria-labelledby="hero-title">
             <motion.div
               className="hero-topline"
@@ -140,6 +143,9 @@ function App() {
             </motion.div>
           </section>
 
+          {/* ============================================================
+              01 / ABOUT — Short bio and 3-row quick facts rail
+             ============================================================ */}
           <section className="intro-section frame-section" id="about">
             <motion.div
               className="intro-title"
@@ -179,6 +185,9 @@ function App() {
             </motion.dl>
           </section>
 
+          {/* ============================================================
+              02 / STACK — 3-column tools grid + CSE foundations strip
+             ============================================================ */}
           <section className="toolkit-section frame-section" id="toolkit">
             <Reveal>
               <SectionHeading
@@ -221,6 +230,9 @@ function App() {
             </Reveal>
           </section>
 
+          {/* ============================================================
+              03 / WORK — Project 01 (Morph video) & Project 02 (Specimen)
+             ============================================================ */}
           <section className="work-section frame-section" id="work">
             <Reveal>
               <SectionHeading
@@ -261,6 +273,9 @@ function App() {
             </div>
           </section>
 
+          {/* ============================================================
+              04 / STUDIES — 4-year curriculum table & DIP elective card
+             ============================================================ */}
           <section className="studies-section frame-section" id="studies">
             <Reveal>
               <SectionHeading
@@ -317,6 +332,9 @@ function App() {
             </Reveal>
           </section>
 
+          {/* ============================================================
+              05 / CONTACT — Email, Resume download, and GitHub links
+             ============================================================ */}
           <section className="contact-section frame-section" id="contact">
             <motion.div
               className="contact-heading"

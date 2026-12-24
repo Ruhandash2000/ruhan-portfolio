@@ -1,3 +1,4 @@
+/* Sticky top bar: monogram home link, desktop nav, Day/Night lamp switch, and mobile drawer */
 import { useEffect, useRef, useState } from 'react';
 import { navigation } from '../data/portfolio.js';
 import { ArrowIcon, BrandMark } from './Icons.jsx';

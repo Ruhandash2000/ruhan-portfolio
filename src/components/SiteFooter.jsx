@@ -1,3 +1,4 @@
+/* 3-column editorial footer: brand monogram, navigation links, work/resume links, and copyright */
 import { navigation, SITE_LINKS } from '../data/portfolio.js';
 import { ArrowIcon, BrandMark } from './Icons.jsx';
 

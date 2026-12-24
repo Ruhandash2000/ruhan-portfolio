@@ -1,3 +1,4 @@
+/* Manages Day/Night theme (alternates on each reload) and the circular lamp View Transition */
 import { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 

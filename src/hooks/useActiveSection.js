@@ -1,3 +1,4 @@
+/* Tracks which page section is in view so the navbar underlines the active link */
 import { useEffect, useState } from 'react';
 
 export function useActiveSection(sectionIds) {
