@@ -19,7 +19,6 @@ import { useTheme } from './hooks/useTheme.js';
 import { useWaterRipple } from './hooks/useWaterRipple.js';
 import { ArrowIcon } from './components/Icons.jsx';
 import { LoadingScreen } from './components/LoadingScreen.jsx';
-import { PortfolioSpecimen } from './components/PortfolioSpecimen.jsx';
 import { ProjectDemoVideo } from './components/ProjectDemoVideo.jsx';
 import { Reveal } from './components/Reveal.jsx';
 import { SectionHeading } from './components/SectionHeading.jsx';
@@ -323,7 +322,7 @@ function App() {
           </section>
 
           {/* ============================================================
-              03 / WORK — Project 01 (Morph video) & Project 02 (Specimen)
+              03 / WORK — Project 01 (Morph video) & Project 02 (Walkthrough video)
              ============================================================ */}
           <section className="work-section frame-section" id="work">
             <Reveal>
@@ -345,7 +344,20 @@ function App() {
                   viewport={VIEWPORT}
                   transition={{ duration: 0.62, delay: idx * 0.1, ease: EASE }}
                 >
-                  {project.index === '01' ? <ProjectDemoVideo /> : <PortfolioSpecimen />}
+                  {project.index === '01' ? (
+                    <ProjectDemoVideo />
+                  ) : (
+                    <ProjectDemoVideo
+                      index="02"
+                      src="/videos/portfolio-demo.mp4"
+                      poster={undefined}
+                      ariaLabel="Personal Portfolio day and night mode animated walkthrough"
+                      playLabel="Play demo ▶"
+                      pauseLabel="Pause demo ❚❚"
+                      playAriaLabel="Play Personal Portfolio walkthrough video"
+                      pauseAriaLabel="Pause Personal Portfolio walkthrough video"
+                    />
+                  )}
                   <div className="project-info">
                     <div className="project-info__meta"><span>{project.type}</span><span>{project.index} / 02</span></div>
                     <h3>{project.title}</h3>

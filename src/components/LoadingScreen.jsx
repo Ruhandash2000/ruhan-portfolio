@@ -6,16 +6,16 @@ import { TOOL_ICONS } from '../data/toolIcons.jsx';
 import { BrandMark } from './Icons.jsx';
 
 const EASE_OUT = [0.22, 1, 0.36, 1];
-const CONVERGE_EASE = [0.16, 1, 0.3, 1];
+const CONVERGE_EASE = [0.22, 1, 0.36, 1];
 
 /* Timing constants (in ms/s). Keep MAX_ICON_DELAY_S + ICON_DURATION_S === LOAD_DURATION_MS / 1000 for 1:1 sync. */
-const LOAD_DURATION_MS = 3500;
-const ICON_DURATION_S = 1.1;
-const MAX_ICON_DELAY_S = 2.4;
-const IDLE_SETTLE_MS = 60;
-const BLAST_SETTLE_MS = 340;
-const EXIT_DURATION_S = 0.3;
-const MAX_HOLD_MS = 1500;
+const LOAD_DURATION_MS = 2520;
+const ICON_DURATION_S = 0.79;
+const MAX_ICON_DELAY_S = 1.73;
+const IDLE_SETTLE_MS = 40;
+const BLAST_SETTLE_MS = 240;
+const EXIT_DURATION_S = 0.22;
+const MAX_HOLD_MS = 1080;
 const BREAK_AWAY_PX = 68;
 
 const BLAST_RAYS = Array.from({ length: 12 }, (_, i) => {
@@ -41,8 +41,6 @@ const ORBITAL_ICONS = TOOL_ICONS.map((icon, index) => {
 });
 
 export function LoadingScreen({ onComplete }) {
-  const [displayPercent, setDisplayPercent] = useState('01%');
-  const [barScale, setBarScale] = useState(0.01);
   const [visible, setVisible] = useState(true);
   const [caughtIcon, setCaughtIcon] = useState(null); // { name, anchorX, anchorY, brandBg }
   const [pullOffset, setPullOffset] = useState({ x: 0, y: 0 });
@@ -59,11 +57,12 @@ export function LoadingScreen({ onComplete }) {
 
   const stageRef = useRef(null);
   const canvasRef = useRef(null);
+  const barFillRef = useRef(null);
+  const percentRef = useRef(null);
   const ripplesRef = useRef([]);
   const pointerRef = useRef({ x: -999, y: -999, lastX: -999, lastY: -999, active: false });
   const isPointerDownRef = useRef(false);
   const isHeldRef = useRef(false);
-  const wasInteractedRef = useRef(false);
   const elapsedMsRef = useRef(0);
   const isBlastingRef = useRef(false);
   const caughtIconRef = useRef(null);
@@ -71,7 +70,6 @@ export function LoadingScreen({ onComplete }) {
   const caughtInnerRef = useRef(null);
   const caughtDirRef = useRef({ dirX: 0, dirY: 0, startTime: 0 });
   const pullOffsetRef = useRef({ x: 0, y: 0 });
-  const justTornRef = useRef(false);
   const shardIdRef = useRef(0);
 
   useEffect(() => {
@@ -97,7 +95,7 @@ export function LoadingScreen({ onComplete }) {
     const animateTension = (now) => {
       const el = caughtInnerRef.current;
       const toolEl = caughtToolRef.current;
-      const p = Math.min(1, (now - start) / 2400);
+      const p = Math.min(1, (now - start) / 1720);
       const easeP = p * p;
 
       if (toolEl) {
@@ -230,6 +228,30 @@ export function LoadingScreen({ onComplete }) {
     let frameId = 0;
     let exitTimer = 0;
     let finishing = false;
+    let lastEdge = false;
+    let lastNear = false;
+    let lastPctText = '';
+
+    const setProgressDom = (scale, text) => {
+      if (barFillRef.current) {
+        barFillRef.current.style.transform = `scaleX(${scale.toFixed(4)})`;
+      }
+      if (percentRef.current && text !== lastPctText) {
+        lastPctText = text;
+        percentRef.current.textContent = text;
+      }
+    };
+
+    const syncEdgeFlags = (edge, near) => {
+      if (edge !== lastEdge) {
+        lastEdge = edge;
+        setIsHoldingAtEdge(edge);
+      }
+      if (near !== lastNear) {
+        lastNear = near;
+        setIsNearBlast(near);
+      }
+    };
 
     const tick = (now) => {
       const dt = Math.min(64, Math.max(0, now - lastTime));
@@ -240,18 +262,16 @@ export function LoadingScreen({ onComplete }) {
         elapsedMsRef.current = elapsed;
         const rawT = Math.min(1, elapsed / duration);
 
-        /* Hold past 3.5s: max 1500ms AFTER the last icon enters the circle (5.0s total cap) */
+        /* Hold past 2.52s: max 1080ms AFTER the last icon enters the circle */
         if (rawT >= 1 && isHeldRef.current) {
           postOrbitHoldMs += dt;
           if (postOrbitHoldMs < MAX_HOLD_MS) {
-            setBarScale(0.99);
-            setDisplayPercent('99.99%');
-            setIsHoldingAtEdge(true);
-            setIsNearBlast(true);
+            const frac = Math.min(99, Math.round((postOrbitHoldMs / 230) * 99));
+            setProgressDom(0.99 + (frac / 100) * 0.0099, `99.${String(frac).padStart(2, '0')}%`);
+            syncEdgeFlags(true, true);
             frameId = window.requestAnimationFrame(tick);
             return;
           }
-          /* 1.5s post-orbit cap reached: auto-rip free and pop 100% */
           tearCaughtIconRef.current(true);
           setIsBadgeHeld(false);
           isPointerDownRef.current = false;
@@ -259,27 +279,17 @@ export function LoadingScreen({ onComplete }) {
         }
 
         if (rawT < 1) {
-          if (isHeldRef.current && rawT >= 0.88) {
-            setBarScale(0.99);
-            setDisplayPercent('99%');
-            setIsHoldingAtEdge(true);
-            setIsNearBlast(true);
-          } else {
-            const exactScale = 0.01 + rawT * 0.99;
-            const pct = Math.max(1, Math.min(99, Math.round(exactScale * 100)));
-            setBarScale(exactScale);
-            setDisplayPercent(`${String(pct).padStart(2, '0')}%`);
-            setIsHoldingAtEdge(false);
-            setIsNearBlast(false);
-          }
+          const exactScale = 0.01 + rawT * 0.99;
+          const pct = Math.max(1, Math.min(99, Math.round(exactScale * 100)));
+          const atEdge = isHeldRef.current && pct >= 99;
+          setProgressDom(exactScale, `${String(pct).padStart(2, '0')}%`);
+          syncEdgeFlags(atEdge, atEdge);
           frameId = window.requestAnimationFrame(tick);
         } else {
           finishing = true;
           isBlastingRef.current = true;
-          setBarScale(1);
-          setDisplayPercent('100%');
-          setIsHoldingAtEdge(false);
-          setIsNearBlast(false);
+          setProgressDom(1, '100%');
+          syncEdgeFlags(false, false);
 
           const shouldBlast = isHeldRef.current || postOrbitHoldMs > 0;
           if (shouldBlast) {
@@ -294,7 +304,7 @@ export function LoadingScreen({ onComplete }) {
                 maxRadius: 260,
                 alpha: 0.42,
                 lineWidth: 2,
-                speed: 4.5,
+                speed: 4.8,
                 decay: 0.955,
               });
             }
@@ -363,7 +373,6 @@ export function LoadingScreen({ onComplete }) {
       pullOffsetRef.current = { x: 0, y: 0 };
       setCaughtIcon(null);
       setPullOffset({ x: 0, y: 0 });
-      justTornRef.current = true;
 
       if (forceReleasePointer) {
         isPointerDownRef.current = false;
@@ -401,20 +410,17 @@ export function LoadingScreen({ onComplete }) {
 
   const isElementCatchable = useCallback((el) => {
     if (!el || isBlastingRef.current) return false;
-    const delayS = Number(el.getAttribute('data-delay') || 0);
-    const nowMs = elapsedMsRef.current;
-    if (nowMs < delayS * 1000 + 60 || nowMs > (delayS + ICON_DURATION_S) * 1000 - 70) {
-      return false;
-    }
-    return parseFloat(window.getComputedStyle(el).opacity) > 0.15;
+    return parseFloat(window.getComputedStyle(el).opacity) > 0.25;
   }, []);
 
   const catchIcon = useCallback(
     (name, anchorX, anchorY, clientX, clientY) => {
       if (caughtIconRef.current || isBlastingRef.current) return;
-      const brandBg = TOOL_BRANDS[name]?.bg || '#f2f2ec';
+      const brandBg =
+        TOOL_BRANDS[name]?.bg ||
+        (name === 'TanStack' ? TOOL_BRANDS['TanStack Start/Router']?.bg : null) ||
+        '#f2f2ec';
       const next = { name, anchorX, anchorY, brandBg };
-      wasInteractedRef.current = true;
       caughtIconRef.current = next;
       pullOffsetRef.current = { x: 0, y: 0 };
       isHeldRef.current = true;
@@ -527,7 +533,7 @@ export function LoadingScreen({ onComplete }) {
           style={heldBrand ? { '--held-brand': heldBrand } : undefined}
           role="status"
           aria-live="polite"
-          aria-label={`Loading portfolio, ${displayPercent}`}
+          aria-label="Loading portfolio"
           initial={{ opacity: 1 }}
           exit={{ opacity: 0, y: -14 }}
           transition={{ duration: EXIT_DURATION_S, ease: EASE_OUT }}
@@ -556,7 +562,11 @@ export function LoadingScreen({ onComplete }) {
                 const wasRipped = Boolean(rippedBrand);
                 const isLockedOut = Boolean(caughtIcon) && !isCaught;
 
-                const brandColor = TOOL_BRANDS[icon.name]?.bg || '#f2f2ec';
+                const brandColor =
+                  TOOL_BRANDS[icon.name]?.bg ||
+                  (icon.name === 'TanStack' ? TOOL_BRANDS['TanStack Start/Router']?.bg : null) ||
+                  '#f2f2ec';
+                const isDarkBrand = icon.name === 'GitHub' || icon.name === 'Radix UI';
 
                 let animateTarget;
                 let transitionConfig;
@@ -609,6 +619,7 @@ export function LoadingScreen({ onComplete }) {
                     key={icon.name}
                     ref={isCaught ? caughtToolRef : undefined}
                     data-tool-name={icon.name}
+                    data-dark-brand={isDarkBrand ? 'true' : undefined}
                     data-delay={icon.delay}
                     data-anchor-x={midX}
                     data-anchor-y={midY}
@@ -701,7 +712,6 @@ export function LoadingScreen({ onComplete }) {
               transition={{ duration: isBlasting ? 0.28 : 0.35, ease: EASE_OUT }}
               onPointerEnter={(e) => {
                 if (e.pointerType !== 'touch' && !caughtIconRef.current) {
-                  wasInteractedRef.current = true;
                   setIsBadgeHeld(true);
                   isHeldRef.current = true;
                   spawnRipple(e.clientX, e.clientY, true);
@@ -719,16 +729,17 @@ export function LoadingScreen({ onComplete }) {
 
           <div className="preloader__footer">
             <div className={`preloader__bar${isNearBlast ? ' preloader__bar--tremble' : ''}`} aria-hidden="true">
-              <div className="preloader__bar-fill" style={{ transform: `scaleX(${barScale})` }} />
+              <div ref={barFillRef} className="preloader__bar-fill" style={{ transform: 'scaleX(0.01)' }} />
             </div>
             <div className="preloader__meta">
               <span>{isHoldingAtEdge ? 'RELEASE TO ENTER' : 'LOADING'}</span>
               <span
+                ref={percentRef}
                 className={`preloader__percent${isNearBlast ? ' preloader__percent--tremble' : ''}${
                   isBlasting ? ' preloader__percent--blast' : ''
                 }`}
               >
-                {displayPercent}
+                01%
               </span>
             </div>
           </div>

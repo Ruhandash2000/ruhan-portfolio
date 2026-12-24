@@ -1,7 +1,17 @@
-/* Looping Neo Cash AI presentation video — auto-plays only while #work is visible in the viewport */
+/* Looping project walkthrough video — auto-plays only while #work is visible in the viewport */
 import { useEffect, useRef, useState } from 'react';
 
-export function ProjectDemoVideo() {
+export function ProjectDemoVideo({
+  index = '01',
+  src = '/videos/neo-cash-ai-demo.mp4',
+  poster = '/images/neo-cash-ai-poster.png',
+  playbackRate = 1.3,
+  ariaLabel = 'Neo Cash AI animated presentation walkthrough',
+  playLabel = 'Play deck ▶',
+  pauseLabel = 'Pause deck ❚❚',
+  playAriaLabel = 'Play Neo Cash AI presentation animation',
+  pauseAriaLabel = 'Pause Neo Cash AI presentation animation',
+}) {
   const containerRef = useRef(null);
   const videoRef = useRef(null);
   const userPausedRef = useRef(false);
@@ -11,6 +21,9 @@ export function ProjectDemoVideo() {
     const container = containerRef.current;
     const video = videoRef.current;
     if (!container || !video) return undefined;
+
+    video.defaultPlaybackRate = playbackRate;
+    video.playbackRate = playbackRate;
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reducedMotion) {
@@ -50,7 +63,7 @@ export function ProjectDemoVideo() {
 
     observer.observe(container);
     return () => observer.disconnect();
-  }, []);
+  }, [playbackRate]);
 
   const togglePlayback = () => {
     const video = videoRef.current;
@@ -71,28 +84,35 @@ export function ProjectDemoVideo() {
 
   return (
     <div ref={containerRef} className="project-art project-art--video">
-      <span className="project-art__index" aria-hidden="true">01</span>
+      <span className="project-art__index" aria-hidden="true">{index}</span>
       <video
         ref={videoRef}
         className="project-video"
-        src="/videos/neo-cash-ai-demo.mp4"
-        poster="/images/neo-cash-ai-poster.png"
+        src={src}
+        poster={poster}
         loop
         muted
         playsInline
         preload="metadata"
-        onPlay={() => setIsPaused(false)}
+        onLoadedMetadata={(e) => {
+          e.currentTarget.defaultPlaybackRate = playbackRate;
+          e.currentTarget.playbackRate = playbackRate;
+        }}
+        onPlay={(e) => {
+          e.currentTarget.playbackRate = playbackRate;
+          setIsPaused(false);
+        }}
         onPause={() => setIsPaused(true)}
-        aria-label="Neo Cash AI animated presentation walkthrough"
+        aria-label={ariaLabel}
       />
       <button
         type="button"
         className="project-art__control"
         onClick={togglePlayback}
         aria-pressed={isPaused}
-        aria-label={isPaused ? 'Play Neo Cash AI presentation animation' : 'Pause Neo Cash AI presentation animation'}
+        aria-label={isPaused ? playAriaLabel : pauseAriaLabel}
       >
-        {isPaused ? 'Play deck ▶' : 'Pause deck ❚❚'}
+        {isPaused ? playLabel : pauseLabel}
       </button>
     </div>
   );
