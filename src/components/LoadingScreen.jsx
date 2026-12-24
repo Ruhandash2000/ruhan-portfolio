@@ -75,9 +75,12 @@ export function LoadingScreen({ onComplete }) {
   const pullOffsetRef = useRef({ x: 0, y: 0 });
   const shardIdRef = useRef(0);
 
+  const isBadgeHeldRef = useRef(false);
+
   useEffect(() => {
     caughtIconRef.current = caughtIcon;
-    isHeldRef.current = Boolean(caughtIcon || isBadgeHeld || isPointerDownRef.current);
+    isBadgeHeldRef.current = isBadgeHeld;
+    isHeldRef.current = Boolean(caughtIcon || isBadgeHeld);
   }, [caughtIcon, isBadgeHeld]);
 
   /* Tool-icon catch/tension/blast audio lifecycle (only initializes when an icon is actually caught) */
@@ -278,7 +281,7 @@ export function LoadingScreen({ onComplete }) {
         elapsedMsRef.current = elapsed;
         const rawT = Math.min(1, elapsed / duration);
 
-        /* Hold past 2.52s: max 1080ms AFTER the last icon enters the circle */
+        /* Hold past 2.52s: max 1080ms ONLY while an icon or badge is actively held */
         if (rawT >= 1 && isHeldRef.current) {
           postOrbitHoldMs += dt;
           if (postOrbitHoldMs < MAX_HOLD_MS) {
@@ -290,6 +293,7 @@ export function LoadingScreen({ onComplete }) {
           }
           tearCaughtIconRef.current(true);
           setIsBadgeHeld(false);
+          isBadgeHeldRef.current = false;
           isPointerDownRef.current = false;
           isHeldRef.current = false;
         }
@@ -308,7 +312,7 @@ export function LoadingScreen({ onComplete }) {
           syncEdgeFlags(false, false);
 
           const hadCaughtIcon = Boolean(caughtIconRef.current);
-          const shouldBlast = isHeldRef.current || postOrbitHoldMs > 0;
+          const shouldBlast = postOrbitHoldMs > 0;
           if (shouldBlast) {
             setIsBlasting(true);
             if (hadCaughtIcon) {
@@ -473,7 +477,6 @@ export function LoadingScreen({ onComplete }) {
   const handleStagePointerDown = useCallback(
     (e) => {
       isPointerDownRef.current = true;
-      isHeldRef.current = true;
       pointerRef.current = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, active: true };
       spawnRipple(e.clientX, e.clientY, true);
 
@@ -523,9 +526,7 @@ export function LoadingScreen({ onComplete }) {
 
         if (dist > BREAK_AWAY_PX) {
           tearCaughtIcon(false);
-          if (!isPointerDownRef.current && !isBadgeHeld) {
-            isHeldRef.current = false;
-          }
+          isHeldRef.current = Boolean(isBadgeHeldRef.current);
         } else {
           const nextPull = {
             x: Math.round(clamp(offsetX * 0.36, -22, 22)),

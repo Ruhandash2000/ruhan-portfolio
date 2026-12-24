@@ -1,5 +1,6 @@
-/* Enables downward-only left-to-right scroll-wave (synced with scroll speed) plus instant pop on tap, cursor glide, or finger drag. */
+/* Enables downward-only left-to-right scroll-wave (synced with scroll speed + piano keystrokes) plus instant pop on tap, cursor glide, or finger drag. */
 import { useEffect } from 'react';
+import { playPianoStroke } from '../utils/pianoHoverAudio.js';
 
 const GROUP_SELECTOR = '.tool-card, .foundation-list, .project-stack, .dip-kernel__grid';
 const ITEM_SELECTOR = '.tag--interactive, .foundation-list li, .dip-kernel__cell';
@@ -123,7 +124,10 @@ export function useMobileWave() {
             const holdMs = Math.round(clamp(460 - scrollSpeed * 40, 320, 460));
 
             const scheduled = items.map((item, index) =>
-              window.setTimeout(() => popItem(item, holdMs), 100 + index * stepMs),
+              window.setTimeout(() => {
+                popItem(item, holdMs);
+                playPianoStroke(item);
+              }, 100 + index * stepMs),
             );
             groupWaveTimers.set(group, scheduled);
           });

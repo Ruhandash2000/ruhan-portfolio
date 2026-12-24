@@ -1,4 +1,4 @@
-/* Plays unique, light felt-piano strokes on hover/glide/tap across interactive home-page elements */
+/* Plays unique, light felt-piano strokes on hover, touch-glide, and tap across interactive home-page elements */
 import { useEffect } from 'react';
 import { playPianoStroke, unlockPianoAudio } from '../utils/pianoHoverAudio.js';
 
@@ -34,13 +34,39 @@ export function usePianoHover(enabled = true) {
       playPianoStroke(el);
     };
 
+    const hitAtPoint = (clientX, clientY) => {
+      const el = document.elementFromPoint(clientX, clientY);
+      const target = el?.closest?.(PIANO_TARGET_SELECTOR);
+      if (target && target !== lastTarget) {
+        trigger(target);
+      } else if (!target) {
+        lastTarget = null;
+      }
+    };
+
     const onPointerDown = (event) => {
       unlockPianoAudio();
       const target = event.target.closest?.(PIANO_TARGET_SELECTOR);
       if (target) trigger(target);
     };
 
+    const onTouchStart = (event) => {
+      unlockPianoAudio();
+      const touch = event.touches[0];
+      if (!touch) return;
+      const el = document.elementFromPoint(touch.clientX, touch.clientY);
+      const target = el?.closest?.(PIANO_TARGET_SELECTOR);
+      if (target) trigger(target);
+    };
+
+    const onTouchMove = (event) => {
+      const touch = event.touches[0];
+      if (!touch) return;
+      hitAtPoint(touch.clientX, touch.clientY);
+    };
+
     const onPointerOver = (event) => {
+      if (event.pointerType === 'touch') return;
       const target = event.target.closest?.(PIANO_TARGET_SELECTOR);
       if (target && target !== lastTarget) {
         trigger(target);
@@ -50,15 +76,26 @@ export function usePianoHover(enabled = true) {
     };
 
     const onKeyDown = () => unlockPianoAudio();
+    const onScrollOrWheel = () => unlockPianoAudio();
 
     document.addEventListener('pointerdown', onPointerDown, { passive: true });
+    document.addEventListener('pointerup', onKeyDown, { passive: true });
+    document.addEventListener('touchstart', onTouchStart, { passive: true });
+    document.addEventListener('touchmove', onTouchMove, { passive: true });
     document.addEventListener('pointerover', onPointerOver, { passive: true });
     window.addEventListener('keydown', onKeyDown, { passive: true });
+    window.addEventListener('wheel', onScrollOrWheel, { passive: true });
+    window.addEventListener('scroll', onScrollOrWheel, { passive: true });
 
     return () => {
       document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('pointerup', onKeyDown);
+      document.removeEventListener('touchstart', onTouchStart);
+      document.removeEventListener('touchmove', onTouchMove);
       document.removeEventListener('pointerover', onPointerOver);
       window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('wheel', onScrollOrWheel);
+      window.removeEventListener('scroll', onScrollOrWheel);
     };
   }, [enabled]);
 }
