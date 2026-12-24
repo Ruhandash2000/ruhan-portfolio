@@ -36,6 +36,9 @@ export function SiteFooter() {
         <span className="footer-copyright">
           © <BrandMark className="brand-mark--copy" />
         </span>
+        <span className="footer-credits">
+          Audio: Kevin MacLeod (incompetech.com, CC BY 4.0) · Louie Zong
+        </span>
         <a className="footer-top-link" href="#home">Back to top ↑</a>
       </div>
     </footer>
