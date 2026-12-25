@@ -1,0 +1,38 @@
+name: Sync GitHub Projects & Stack
+
+on:
+  schedule:
+    - cron: '0 4 */3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Scan GitHub repositories & tools
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/sync-github.mjs
+
+      - name: Commit updated portfolio sync JSON
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet public/data/github-sync.json; then
+            git add public/data/github-sync.json
+            git commit -m "chore: auto-sync latest GitHub projects and tools"
+            git push
+          else
+            echo "No changes to sync."
+          fi

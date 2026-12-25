@@ -226,7 +226,15 @@
   .foundation-list { gap: 7px; }
   .foundation-list li { font-size: 13px; padding: 5px 10px; }
 
-  .project-grid { grid-template-columns: 1fr; gap: 28px; }
+  .project-grid,
+  .project-grid--three {
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    grid-template-columns: 1fr;
+    gap: 28px;
+    overflow-x: visible;
+    padding-bottom: 0;
+  }
   .project-art { aspect-ratio: 16 / 9; }
 
   .study-table__head { grid-template-columns: 44px 1fr; gap: 12px; }

@@ -12,6 +12,7 @@ import {
   toolGroups,
 } from './data/portfolio.js';
 import { getToolIcon } from './data/toolIcons.jsx';
+import { loadGithubPortfolioSync, mergeToolGroups } from './data/githubSync.js';
 import { useActiveSection } from './hooks/useActiveSection.js';
 import { useMobileWave } from './hooks/useMobileWave.js';
 import { usePianoHover } from './hooks/usePianoHover.js';
@@ -22,6 +23,7 @@ import { ArrowIcon } from './components/Icons.jsx';
 import { AudioControl } from './components/AudioControl.jsx';
 import { LoadingScreen } from './components/LoadingScreen.jsx';
 import { ProjectDemoVideo } from './components/ProjectDemoVideo.jsx';
+import { ProjectRepoSpecimen } from './components/ProjectRepoSpecimen.jsx';
 import { Reveal } from './components/Reveal.jsx';
 import { SectionHeading } from './components/SectionHeading.jsx';
 import { SiteFooter } from './components/SiteFooter.jsx';
@@ -38,11 +40,30 @@ function App() {
   useWaterRipple();
   useMobileWave();
   const [isLoading, setIsLoading] = useState(true);
+  const [githubSync, setGithubSync] = useState(null);
   usePianoHover(!isLoading);
   const heroStageRef = useRef(null);
   const sectionIds = useMemo(() => navigation.map((item) => item.id), []);
   const activeSection = useActiveSection(sectionIds);
   const heroReady = !isLoading;
+
+  useEffect(() => {
+    let active = true;
+    loadGithubPortfolioSync().then((data) => {
+      if (active && data) setGithubSync(data);
+    });
+    return () => { active = false; };
+  }, []);
+
+  const syncedToolGroups = useMemo(
+    () => (githubSync ? mergeToolGroups(toolGroups, githubSync.discoveredTools) : toolGroups),
+    [githubSync],
+  );
+
+  const visibleProjects = useMemo(() => {
+    const base = projects.slice(0, 2);
+    return githubSync?.latestProject ? [...base, githubSync.latestProject] : base;
+  }, [githubSync]);
 
   useEffect(() => {
     audioManager.setContext({ theme, isLoading });
@@ -299,7 +320,7 @@ function App() {
               />
             </Reveal>
             <div className="tool-grid">
-              {toolGroups.map((group, idx) => (
+              {syncedToolGroups.map((group, idx) => (
                 <motion.article
                   className="tool-card"
                   key={group.index}
@@ -371,8 +392,8 @@ function App() {
                 summary="Two builds I’ve designed, engineered, and shipped from scratch."
               />
             </Reveal>
-            <div className="project-grid">
-              {projects.map((project, idx) => (
+            <div className={visibleProjects.length === 3 ? 'project-grid project-grid--three' : 'project-grid'}>
+              {visibleProjects.map((project, idx) => (
                 <motion.article
                   className="project-card"
                   key={project.index}
@@ -383,7 +404,7 @@ function App() {
                 >
                   {project.index === '01' ? (
                     <ProjectDemoVideo />
-                  ) : (
+                  ) : project.index === '02' ? (
                     <ProjectDemoVideo
                       index="02"
                       src="/videos/portfolio-demo.mp4"
@@ -394,9 +415,11 @@ function App() {
                       playAriaLabel="Play Personal Portfolio walkthrough video"
                       pauseAriaLabel="Pause Personal Portfolio walkthrough video"
                     />
+                  ) : (
+                    <ProjectRepoSpecimen project={project} />
                   )}
                   <div className="project-info">
-                    <div className="project-info__meta"><span>{project.type}</span><span>{project.index} / 02</span></div>
+                    <div className="project-info__meta"><span>{project.type}</span><span>{project.index} / 0{visibleProjects.length}</span></div>
                     <h3>{project.title}</h3>
                     <p>{project.description}</p>
                     {project.note && <p className="project-note">{project.note}</p>}

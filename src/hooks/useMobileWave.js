@@ -57,8 +57,8 @@ export function useMobileWave() {
     };
 
     const onPointerMove = (event) => {
-      const target = document.elementFromPoint(event.clientX, event.clientY);
-      const item = target?.closest?.(ITEM_SELECTOR);
+      if (event.pointerType === 'touch') return;
+      const item = event.target?.closest?.(ITEM_SELECTOR);
       if (item && item !== lastGlided) {
         lastGlided = item;
         popItem(item, 620);
@@ -67,17 +67,23 @@ export function useMobileWave() {
       }
     };
 
+    let touchRaf = 0;
     const onTouchMove = (event) => {
       const touch = event.touches[0];
-      if (!touch) return;
-      const target = document.elementFromPoint(touch.clientX, touch.clientY);
-      const item = target?.closest?.(ITEM_SELECTOR);
-      if (item && item !== lastGlided) {
-        lastGlided = item;
-        popItem(item, 640);
-      } else if (!item) {
-        lastGlided = null;
-      }
+      if (!touch || touchRaf) return;
+      const x = touch.clientX;
+      const y = touch.clientY;
+      touchRaf = window.requestAnimationFrame(() => {
+        touchRaf = 0;
+        const target = document.elementFromPoint(x, y);
+        const item = target?.closest?.(ITEM_SELECTOR);
+        if (item && item !== lastGlided) {
+          lastGlided = item;
+          popItem(item, 640);
+        } else if (!item) {
+          lastGlided = null;
+        }
+      });
     };
 
     window.addEventListener('scroll', onScroll, { passive: true });
@@ -111,13 +117,6 @@ export function useMobileWave() {
             playedGroups.add(group);
 
             const items = Array.from(group.querySelectorAll(ITEM_SELECTOR));
-            /* Sort strictly top-to-bottom, left-to-right by visual position */
-            items.sort((a, b) => {
-              const ra = a.getBoundingClientRect();
-              const rb = b.getBoundingClientRect();
-              const rowDiff = Math.round(ra.top / 16) - Math.round(rb.top / 16);
-              return rowDiff !== 0 ? rowDiff : ra.left - rb.left;
-            });
 
             /* Quantized rhythmic cadence (95ms grid) — play crisp felt-piano arpeggio on the first 6 keys without muddying */
             const stepMs = Math.round(clamp(96 - scrollSpeed * 12, 72, 96));

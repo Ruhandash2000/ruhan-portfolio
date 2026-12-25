@@ -59,10 +59,16 @@ export function usePianoHover(enabled = true) {
       if (target) trigger(target);
     };
 
+    let touchRaf = 0;
     const onTouchMove = (event) => {
       const touch = event.touches[0];
-      if (!touch) return;
-      hitAtPoint(touch.clientX, touch.clientY);
+      if (!touch || touchRaf) return;
+      const x = touch.clientX;
+      const y = touch.clientY;
+      touchRaf = window.requestAnimationFrame(() => {
+        touchRaf = 0;
+        hitAtPoint(x, y);
+      });
     };
 
     const onPointerOver = (event) => {

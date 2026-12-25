@@ -12,19 +12,33 @@ export function SiteHeader({ theme, onToggleTheme, activeSection }) {
   const closeMenu = () => setMenuOpen(false);
 
   useEffect(() => {
-    const updateScrollProgress = () => {
-      const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+    let maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+    let rafId = 0;
+
+    const commitProgress = () => {
+      rafId = 0;
       const ratio = maxScroll > 0 ? Math.min(1, Math.max(0, window.scrollY / maxScroll)) : 0;
       if (progressBarRef.current) {
         progressBarRef.current.style.transform = `scaleX(${ratio})`;
       }
     };
-    updateScrollProgress();
-    window.addEventListener('scroll', updateScrollProgress, { passive: true });
-    window.addEventListener('resize', updateScrollProgress);
+
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(commitProgress);
+    };
+
+    const onResize = () => {
+      maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+      onScroll();
+    };
+
+    commitProgress();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onResize);
     return () => {
-      window.removeEventListener('scroll', updateScrollProgress);
-      window.removeEventListener('resize', updateScrollProgress);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onResize);
+      if (rafId) window.cancelAnimationFrame(rafId);
     };
   }, []);
 

@@ -170,7 +170,7 @@ export function LoadingScreen({ onComplete }) {
 
     let rafId = 0;
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
       canvas.width = Math.floor(window.innerWidth * dpr);
       canvas.height = Math.floor(window.innerHeight * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -181,12 +181,20 @@ export function LoadingScreen({ onComplete }) {
     const render = () => {
       const w = window.innerWidth;
       const h = window.innerHeight;
+      const ptr = pointerRef.current;
+      const ripples = ripplesRef.current;
+
+      if (!ptr.active && ripples.length === 0) {
+        ctx.clearRect(0, 0, w, h);
+        rafId = window.requestAnimationFrame(render);
+        return;
+      }
+
       ctx.clearRect(0, 0, w, h);
 
       const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
       const inkRgb = isDark ? '242, 242, 236' : '23, 24, 22';
 
-      const ptr = pointerRef.current;
       if (ptr.active) {
         const grad = ctx.createRadialGradient(ptr.x, ptr.y, 0, ptr.x, ptr.y, 120);
         grad.addColorStop(0, `rgba(${inkRgb}, ${isDark ? 0.095 : 0.06})`);
@@ -198,7 +206,6 @@ export function LoadingScreen({ onComplete }) {
         ctx.fill();
       }
 
-      const ripples = ripplesRef.current;
       for (let i = ripples.length - 1; i >= 0; i -= 1) {
         const r = ripples[i];
         r.radius += r.speed;

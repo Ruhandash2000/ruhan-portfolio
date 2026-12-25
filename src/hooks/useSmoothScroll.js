@@ -16,11 +16,10 @@ export function useSmoothScroll() {
     if (reducedMotion) return undefined;
 
     const lenis = new Lenis({
-      duration: 1.15,
-      easing: (t) => 1 - Math.pow(1 - t, 4),
+      lerp: 0.12,
       smoothWheel: true,
-      wheelMultiplier: 0.82,
-      touchMultiplier: 0.88,
+      wheelMultiplier: 0.9,
+      touchMultiplier: 0.95,
     });
 
     lenis.scrollTo(0, { immediate: true });
