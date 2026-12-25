@@ -119,15 +119,17 @@ export function useMobileWave() {
               return rowDiff !== 0 ? rowDiff : ra.left - rb.left;
             });
 
-            /* Sync stagger cadence to scroll speed without feeling laggy */
-            const stepMs = Math.round(clamp(92 - scrollSpeed * 18, 48, 92));
+            /* Quantized rhythmic cadence (95ms grid) — play crisp felt-piano arpeggio on the first 6 keys without muddying */
+            const stepMs = Math.round(clamp(96 - scrollSpeed * 12, 72, 96));
             const holdMs = Math.round(clamp(460 - scrollSpeed * 40, 320, 460));
 
             const scheduled = items.map((item, index) =>
               window.setTimeout(() => {
                 popItem(item, holdMs);
-                playPianoStroke(item);
-              }, 100 + index * stepMs),
+                if (index < 6 && index % 2 === 0) {
+                  playPianoStroke(item, { minGapMs: 85, gainScale: 0.78 });
+                }
+              }, 90 + index * stepMs),
             );
             groupWaveTimers.set(group, scheduled);
           });

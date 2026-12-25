@@ -12,8 +12,8 @@ const CONVERGE_EASE = [0.22, 1, 0.36, 1];
 
 /* Timing constants (in ms/s). Keep MAX_ICON_DELAY_S + ICON_DURATION_S === LOAD_DURATION_MS / 1000 for 1:1 sync. */
 const LOAD_DURATION_MS = 2520;
-const ICON_DURATION_S = 0.79;
-const MAX_ICON_DELAY_S = 1.73;
+const ICON_DURATION_S = 0.9;
+const MAX_ICON_DELAY_S = 1.62;
 const IDLE_SETTLE_MS = 40;
 const BLAST_SETTLE_MS = 240;
 const EXIT_DURATION_S = 0.22;
@@ -651,7 +651,7 @@ export function LoadingScreen({ onComplete }) {
                     duration: ICON_DURATION_S,
                     delay: icon.delay,
                     ease: CONVERGE_EASE,
-                    times: [0, 0.2, 0.85, 1],
+                    times: [0, 0.18, 0.88, 1],
                   };
                 }
 
