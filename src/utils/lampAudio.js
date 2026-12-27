@@ -1,4 +1,5 @@
-/* Classic tactile wall-mounted light switch ON/OFF sound synthesizer (plays only on lamp toggle click) */
+/* Classic tactile wall-mounted light switch ON/OFF sound synthesizer (respects mute/disabled/volume) */
+import { getUiVolumeScale, isUiAudioAllowed } from './feltPiano.js';
 import { unlockSharedAudioContext } from './sharedAudioContext.js';
 
 function createNoiseBurst(ctx, durationSec) {
@@ -15,27 +16,30 @@ function createNoiseBurst(ctx, durationSec) {
 }
 
 export function playLampSwitchSound(nextTheme) {
+  if (!isUiAudioAllowed()) return;
+  const volScale = getUiVolumeScale();
+  if (volScale <= 0) return;
+
   const ctx = unlockSharedAudioContext();
   if (!ctx) return;
 
+  const scale = Math.min(1.4, Math.max(0.1, volScale * 2.5));
   const isTurningOn = nextTheme === 'light';
   const now = ctx.currentTime;
 
-  /* 1. Tiny mechanical pre-snap (rocker spring catch) */
   const preNoise = createNoiseBurst(ctx, 0.012);
   const preFilter = ctx.createBiquadFilter();
   preFilter.type = 'bandpass';
   preFilter.frequency.setValueAtTime(isTurningOn ? 2400 : 1900, now);
   preFilter.Q.setValueAtTime(2.5, now);
   const preGain = ctx.createGain();
-  preGain.gain.setValueAtTime(0.18, now);
+  preGain.gain.setValueAtTime(0.18 * scale, now);
   preGain.gain.exponentialRampToValueAtTime(0.001, now + 0.012);
   preNoise.connect(preFilter);
   preFilter.connect(preGain);
   preGain.connect(ctx.destination);
   preNoise.start(now);
 
-  /* 2. Main physical switch clack (22ms later) */
   const snapAt = now + 0.022;
   const mainNoise = createNoiseBurst(ctx, 0.028);
   const mainFilter = ctx.createBiquadFilter();
@@ -43,20 +47,19 @@ export function playLampSwitchSound(nextTheme) {
   mainFilter.frequency.setValueAtTime(isTurningOn ? 1650 : 1120, snapAt);
   mainFilter.Q.setValueAtTime(1.6, snapAt);
   const mainGain = ctx.createGain();
-  mainGain.gain.setValueAtTime(0.36, snapAt);
+  mainGain.gain.setValueAtTime(0.36 * scale, snapAt);
   mainGain.gain.exponentialRampToValueAtTime(0.001, snapAt + 0.028);
   mainNoise.connect(mainFilter);
   mainFilter.connect(mainGain);
   mainGain.connect(ctx.destination);
   mainNoise.start(snapAt);
 
-  /* 3. Subtle switch housing body thud */
   const bodyOsc = ctx.createOscillator();
   const bodyGain = ctx.createGain();
   bodyOsc.type = 'triangle';
   bodyOsc.frequency.setValueAtTime(isTurningOn ? 260 : 175, snapAt);
   bodyOsc.frequency.exponentialRampToValueAtTime(isTurningOn ? 110 : 75, snapAt + 0.032);
-  bodyGain.gain.setValueAtTime(0.24, snapAt);
+  bodyGain.gain.setValueAtTime(0.24 * scale, snapAt);
   bodyGain.gain.exponentialRampToValueAtTime(0.001, snapAt + 0.035);
   bodyOsc.connect(bodyGain);
   bodyGain.connect(ctx.destination);

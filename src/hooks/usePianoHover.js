@@ -1,4 +1,4 @@
-/* Plays unique, light felt-piano strokes on hover, touch-glide, and tap across interactive home-page elements */
+/* Felt-piano strokes on hover, touch-glide, and tap; touch unlocks only at pointerup/touchend */
 import { useEffect } from 'react';
 import { playPianoStroke, unlockPianoAudio } from '../utils/pianoHoverAudio.js';
 
@@ -45,13 +45,22 @@ export function usePianoHover(enabled = true) {
     };
 
     const onPointerDown = (event) => {
-      unlockPianoAudio();
+      if (event.pointerType !== 'touch') {
+        unlockPianoAudio();
+      }
       const target = event.target.closest?.(PIANO_TARGET_SELECTOR);
       if (target) trigger(target);
     };
 
-    const onTouchStart = (event) => {
+    const onPointerUp = () => {
       unlockPianoAudio();
+    };
+
+    const onTouchEnd = () => {
+      unlockPianoAudio();
+    };
+
+    const onTouchStart = (event) => {
       const touch = event.touches[0];
       if (!touch) return;
       const el = document.elementFromPoint(touch.clientX, touch.clientY);
@@ -82,26 +91,24 @@ export function usePianoHover(enabled = true) {
     };
 
     const onKeyDown = () => unlockPianoAudio();
-    const onScrollOrWheel = () => unlockPianoAudio();
 
     document.addEventListener('pointerdown', onPointerDown, { passive: true });
-    document.addEventListener('pointerup', onKeyDown, { passive: true });
+    document.addEventListener('pointerup', onPointerUp, { passive: true });
+    document.addEventListener('touchend', onTouchEnd, { passive: true });
     document.addEventListener('touchstart', onTouchStart, { passive: true });
     document.addEventListener('touchmove', onTouchMove, { passive: true });
     document.addEventListener('pointerover', onPointerOver, { passive: true });
     window.addEventListener('keydown', onKeyDown, { passive: true });
-    window.addEventListener('wheel', onScrollOrWheel, { passive: true });
-    window.addEventListener('scroll', onScrollOrWheel, { passive: true });
 
     return () => {
       document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('pointerup', onKeyDown);
+      document.removeEventListener('pointerup', onPointerUp);
+      document.removeEventListener('touchend', onTouchEnd);
       document.removeEventListener('touchstart', onTouchStart);
       document.removeEventListener('touchmove', onTouchMove);
       document.removeEventListener('pointerover', onPointerOver);
       window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('wheel', onScrollOrWheel);
-      window.removeEventListener('scroll', onScrollOrWheel);
+      if (touchRaf) window.cancelAnimationFrame(touchRaf);
     };
   }, [enabled]);
 }
