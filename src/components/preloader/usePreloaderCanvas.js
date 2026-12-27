@@ -12,10 +12,10 @@ function createGlowSprite(isDark) {
   off.height = size;
   const octx = off.getContext('2d');
   if (!octx) return null;
-  const inkRgb = isDark ? '242, 242, 236' : '23, 24, 22';
+  const inkRgb = isDark ? '242, 242, 236' : '17, 18, 16';
   const grad = octx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  grad.addColorStop(0, `rgba(${inkRgb}, ${isDark ? 0.095 : 0.09})`);
-  grad.addColorStop(0.5, `rgba(${inkRgb}, ${isDark ? 0.03 : 0.025})`);
+  grad.addColorStop(0, `rgba(${inkRgb}, ${isDark ? 0.095 : 0.13})`);
+  grad.addColorStop(0.5, `rgba(${inkRgb}, ${isDark ? 0.03 : 0.045})`);
   grad.addColorStop(1, `rgba(${inkRgb}, 0)`);
   octx.fillStyle = grad;
   octx.fillRect(0, 0, size, size);
@@ -151,7 +151,7 @@ export function usePreloaderCanvas({ visible, pointerRef, suctionPowerRef, vorte
         lastThemeDark = isDark;
         glowSprite = createGlowSprite(isDark);
       }
-      const inkRgb = isDark ? '242, 242, 236' : '23, 24, 22';
+      const inkRgb = isDark ? '242, 242, 236' : '17, 18, 16';
 
       // Cached pointer glow (no per-frame createRadialGradient)
       if (ptr.active && glowSprite) {
@@ -176,21 +176,21 @@ export function usePreloaderCanvas({ visible, pointerRef, suctionPowerRef, vorte
           ring.phase = (ring.phase + ringSpeed * dtSec) % 1;
           const p = ring.phase;
           const radius = maxR - (maxR - minR) * (p * p);
-          const alphaBase = isDark ? 0.28 : 0.48;
+          const alphaBase = isDark ? 0.28 : 0.72;
           const alpha = alphaBase * power * Math.sin(p * Math.PI);
           if (alpha <= 0.01) continue;
 
           ctx.strokeStyle = `rgba(${inkRgb}, ${alpha.toFixed(3)})`;
-          ctx.lineWidth = (isDark ? 1.1 : 1.45) + power * 0.65;
+          ctx.lineWidth = isDark ? 1.1 + power * 0.65 : 1.85 + power * 0.85;
           ctx.beginPath();
           ctx.arc(cx, cy, radius, 0, Math.PI * 2);
           ctx.stroke();
 
           if (!isDark) {
-            ctx.strokeStyle = `rgba(255, 255, 255, ${(alpha * 0.55).toFixed(3)})`;
-            ctx.lineWidth = 0.85;
+            ctx.strokeStyle = `rgba(60, 64, 58, ${(alpha * 0.45).toFixed(3)})`;
+            ctx.lineWidth = 0.9;
             ctx.beginPath();
-            ctx.arc(cx, cy, Math.max(4, radius - 2), 0, Math.PI * 2);
+            ctx.arc(cx, cy, Math.max(4, radius - 2.6), 0, Math.PI * 2);
             ctx.stroke();
           }
         }
@@ -202,21 +202,23 @@ export function usePreloaderCanvas({ visible, pointerRef, suctionPowerRef, vorte
           arc.angle += arcSpin * dtSec;
           const p = arc.phase;
           const radius = maxR * 0.92 * (1 - p * p) + minR * p;
-          const alphaBase = isDark ? 0.32 : 0.52;
+          const alphaBase = isDark ? 0.32 : 0.76;
           const alpha = alphaBase * power * Math.sin(p * Math.PI);
           if (alpha <= 0.01) continue;
 
           ctx.strokeStyle = `rgba(${inkRgb}, ${alpha.toFixed(3)})`;
-          ctx.lineWidth = (isDark ? 1.25 : 1.6) + power * 0.5;
+          ctx.lineWidth = isDark ? 1.25 + power * 0.5 : 2.0 + power * 0.75;
           ctx.beginPath();
           ctx.arc(cx, cy, radius, arc.angle, arc.angle + arc.span + power * 0.28);
           ctx.stroke();
         }
 
         // 3. Surface pull streaks racing inward
-        const streakAlphaBase = (isDark ? 0.28 : 0.46) * power;
+        const streakAlphaBase = isDark
+          ? 0.28 * power
+          : Math.min(0.72, 0.24 + power * 0.56);
         ctx.strokeStyle = `rgba(${inkRgb}, ${streakAlphaBase.toFixed(3)})`;
-        ctx.lineWidth = (isDark ? 1.0 : 1.35) + dayBoost * 0.5;
+        ctx.lineWidth = isDark ? 1.0 + dayBoost * 0.5 : 1.75;
         ctx.beginPath();
         for (let i = 0; i < pools.streaks.length; i += 1) {
           const s = pools.streaks[i];
@@ -242,9 +244,9 @@ export function usePreloaderCanvas({ visible, pointerRef, suctionPowerRef, vorte
         }
         const ease = 1 - Math.pow(1 - t, 3);
         const radius = r.startRadius + (r.maxRadius - r.startRadius) * ease;
-        const baseAlpha = isDark ? (r.splash ? 0.32 : 0.2) : (r.splash ? 0.54 : 0.46);
+        const baseAlpha = isDark ? (r.splash ? 0.32 : 0.2) : (r.splash ? 0.68 : 0.58);
         const alpha = baseAlpha * Math.pow(1 - t, 1.45);
-        const lineWidth = isDark ? (r.splash ? 1.45 : 1.0) : (r.splash ? 1.85 : 1.4);
+        const lineWidth = isDark ? (r.splash ? 1.45 : 1.0) : (r.splash ? 2.1 : 1.65);
 
         if (alpha <= 0.008) {
           ripples.splice(i, 1);
@@ -258,10 +260,10 @@ export function usePreloaderCanvas({ visible, pointerRef, suctionPowerRef, vorte
         ctx.stroke();
 
         if (!isDark) {
-          ctx.strokeStyle = `rgba(255, 255, 255, ${(alpha * 0.62).toFixed(3)})`;
+          ctx.strokeStyle = `rgba(60, 64, 58, ${(alpha * 0.42).toFixed(3)})`;
           ctx.lineWidth = 0.85;
           ctx.beginPath();
-          ctx.arc(r.x, r.y, Math.max(2, radius - lineWidth * 1.15), 0, Math.PI * 2);
+          ctx.arc(r.x, r.y, Math.max(2, radius - lineWidth * 1.25), 0, Math.PI * 2);
           ctx.stroke();
         }
       }
@@ -275,9 +277,9 @@ export function usePreloaderCanvas({ visible, pointerRef, suctionPowerRef, vorte
           continue;
         }
         const radius = a.startRadius + (a.endRadius - a.startRadius) * (t * t);
-        const alpha = (isDark ? 0.34 : 0.52) * Math.sin(t * Math.PI);
+        const alpha = (isDark ? 0.34 : 0.68) * Math.sin(t * Math.PI);
         ctx.strokeStyle = `rgba(${inkRgb}, ${alpha.toFixed(3)})`;
-        ctx.lineWidth = isDark ? 1.2 : 1.6;
+        ctx.lineWidth = isDark ? 1.2 : 1.9;
         ctx.beginPath();
         ctx.arc(a.x, a.y, Math.max(4, radius), 0, Math.PI * 2);
         ctx.stroke();
