@@ -256,7 +256,7 @@ export function usePreloaderCanvas({ visible, pointerRef, suctionPowerRef, vorte
         ctx.strokeStyle = `rgba(${inkRgb}, ${alpha.toFixed(3)})`;
         ctx.lineWidth = lineWidth;
         ctx.beginPath();
-        ctx.arc(r.x, r.y, radius, 0, Math.PI * 2);
+        ctx.arc(r.x, r.y, Math.max(0.5, radius), 0, Math.PI * 2);
         ctx.stroke();
 
         if (!isDark) {

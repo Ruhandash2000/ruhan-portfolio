@@ -63,7 +63,11 @@ export function SiteHeader({ theme, onToggleTheme, activeSection }) {
 
   useEffect(() => {
     setLenisPaused('mobile-menu', menuOpen);
-    return () => setLenisPaused('mobile-menu', false);
+    document.documentElement.dataset.menuOpen = menuOpen ? 'true' : 'false';
+    return () => {
+      setLenisPaused('mobile-menu', false);
+      document.documentElement.dataset.menuOpen = 'false';
+    };
   }, [menuOpen]);
 
   useEffect(() => {
@@ -166,7 +170,7 @@ export function SiteHeader({ theme, onToggleTheme, activeSection }) {
         </div>
         {menuOpen && (
           <nav ref={mobileMenuRef} className="mobile-nav" id="mobile-menu" aria-label="Mobile navigation">
-            {navigation.map((item) => (
+            {navigation.map((item, idx) => (
               <a
                 key={item.href}
                 href={item.href}
@@ -174,7 +178,12 @@ export function SiteHeader({ theme, onToggleTheme, activeSection }) {
                 aria-current={activeSection === item.id ? 'location' : undefined}
                 onClick={closeMenu}
               >
-                {item.label}
+                <span className="mobile-nav__item">
+                  <span className="mobile-nav__num" aria-hidden="true">
+                    {String(idx + 1).padStart(2, '0')}
+                  </span>
+                  <span className="mobile-nav__label">{item.label}</span>
+                </span>
                 <ArrowIcon diagonal />
               </a>
             ))}

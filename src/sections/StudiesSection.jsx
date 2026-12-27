@@ -35,7 +35,7 @@ export const StudiesSection = memo(function StudiesSection() {
             transition={{ duration: 0.55, delay: idx * 0.06, ease: EASE }}
           >
             <span className="study-year">{row.year}</span>
-            <h3>{row.focus}</h3>
+            <h3>{row.title}</h3>
             <p>{row.topics}</p>
           </m.article>
         ))}
@@ -49,7 +49,7 @@ export const StudiesSection = memo(function StudiesSection() {
       <Reveal delay={0.1}>
         <aside className="dip-feature" aria-label="Digital Image Processing elective">
           <div className="dip-feature__head">
-            <span className="dip-feature__index">04 / Elective</span>
+            <span className="dip-feature__index">Elective · 4th Year</span>
             <h3>Digital Image <em className="editorial-italic">Processing.</em></h3>
           </div>
           <div className="dip-feature__copy">

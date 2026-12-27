@@ -1,4 +1,4 @@
-/* Minimal floating audio control: Music ON/OFF, sound-wave indicator, track status, and keyboard/touch accessible 20% volume slider */
+/* Minimal floating audio control — collapsed to 44x44 by default so it never covers links or headings */
 import { useEffect, useState } from 'react';
 import { audioManager } from '../utils/audioManager.js';
 
@@ -14,7 +14,6 @@ export function AudioControl() {
   return (
     <div
       className={`audio-dock${isActive ? ' audio-dock--playing' : ''}${expanded ? ' audio-dock--open' : ''}`}
-      onMouseEnter={() => setExpanded(true)}
       onMouseLeave={() => setExpanded(false)}
     >
       <button
@@ -30,23 +29,10 @@ export function AudioControl() {
           <i />
           <i />
         </span>
-        <span className="audio-dock__label">
-          {audio.label}
-        </span>
       </button>
 
-      <button
-        type="button"
-        className="audio-dock__vol-btn"
-        aria-expanded={expanded}
-        aria-controls="audio-dock-volume"
-        aria-label={expanded ? 'Hide volume control' : 'Adjust music volume'}
-        onClick={() => setExpanded((open) => !open)}
-      >
-        <span className="audio-dock__vol-pct">{volPercent}%</span>
-      </button>
-
-      <div id="audio-dock-volume" className="audio-dock__slider-wrap">
+      <div id="audio-dock-panel" className="audio-dock__panel" aria-hidden={!expanded}>
+        <span className="audio-dock__label">{audio.label}</span>
         <input
           type="range"
           min="0"
@@ -55,9 +41,21 @@ export function AudioControl() {
           onChange={(e) => audioManager.setVolume(Number(e.target.value) / 100)}
           aria-label="Music volume"
           className="audio-dock__slider"
+          tabIndex={expanded ? 0 : -1}
         />
         <span className="audio-dock__vol" aria-hidden="true">{volPercent}%</span>
       </div>
+
+      <button
+        type="button"
+        className="audio-dock__expand"
+        aria-expanded={expanded}
+        aria-controls="audio-dock-panel"
+        aria-label={expanded ? 'Collapse audio controls' : 'Show track and volume controls'}
+        onClick={() => setExpanded((open) => !open)}
+      >
+        {expanded ? '×' : '⋯'}
+      </button>
     </div>
   );
 }

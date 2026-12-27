@@ -60,6 +60,7 @@ export const HeroSection = memo(function HeroSection({
         >
           Backend Systems<br />UI/UX Design
         </m.div>
+
         <h1 ref={heroTitleRef} className="hero-title" id="hero-title">
           {HERO_PHRASES.map((phrase) => (
             <span key={phrase.phraseClass} className={phrase.phraseClass}>
@@ -78,6 +79,7 @@ export const HeroSection = memo(function HeroSection({
             </span>
           ))}
         </h1>
+
         <m.div
           ref={portraitRef}
           className="hero-portrait"
@@ -117,9 +119,9 @@ export const HeroSection = memo(function HeroSection({
         animate={heroReady ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
         transition={{ duration: 0.55, delay: 0.38, ease: EASE }}
       >
-        <span>Backend · Web · Visual computing</span>
+        <span className="hero-bottomline__meta">Backend · Web · Visual computing</span>
         <a className="hero-contact" href="#contact">Let’s talk <ArrowIcon diagonal /></a>
-        <a href="#work">Selected work <span aria-hidden="true">↓</span></a>
+        <a className="hero-work-link" href="#work">Selected work <span aria-hidden="true">↓</span></a>
       </m.div>
     </section>
   );

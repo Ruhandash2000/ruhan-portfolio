@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import { m } from 'motion/react';
 import { Reveal } from '../components/Reveal.jsx';
 import { SectionHeading } from '../components/SectionHeading.jsx';
@@ -9,6 +9,10 @@ const EASE = [0.22, 1, 0.36, 1];
 const VIEWPORT = { once: true, amount: 0.14 };
 
 export const ToolkitSection = memo(function ToolkitSection({ syncedToolGroups }) {
+  // On mobile (<=600px) groups are collapsible accordions with the first group open by default.
+  // On desktop/tablet CSS keeps all group bodies always visible.
+  const [openGroup, setOpenGroup] = useState(syncedToolGroups[0]?.index || '01');
+
   return (
     <section className="toolkit-section frame-section" id="toolkit">
       <Reveal>
@@ -21,28 +25,45 @@ export const ToolkitSection = memo(function ToolkitSection({ syncedToolGroups })
         />
       </Reveal>
       <div className="tool-grid">
-        {syncedToolGroups.map((group, idx) => (
-          <m.article
-            className="tool-card"
-            key={group.index}
-            initial={{ opacity: 0, y: 18 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={VIEWPORT}
-            transition={{ duration: 0.55, delay: idx * 0.07, ease: EASE }}
-          >
-            <div className="tool-card__top">
-              <span>{group.index}</span>
-              <span className="tool-card__count">{group.tools.length} tools</span>
-            </div>
-            <h3>{group.title}</h3>
-            <p>{group.detail}</p>
-            <div className="tag-list" aria-label={group.title + ' technologies'}>
-              {group.tools.map((tool, toolIdx) => (
-                <ToolTag key={tool} tool={tool} delay={0.06 + toolIdx * 0.045} amount={0.15} />
-              ))}
-            </div>
-          </m.article>
-        ))}
+        {syncedToolGroups.map((group, idx) => {
+          const isOpen = openGroup === group.index;
+          const panelId = `toolkit-panel-${group.index}`;
+          return (
+            <m.article
+              className={`tool-card${isOpen ? ' tool-card--open' : ''}`}
+              key={group.index}
+              initial={{ opacity: 0, y: 18 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={VIEWPORT}
+              transition={{ duration: 0.55, delay: idx * 0.07, ease: EASE }}
+            >
+              <button
+                type="button"
+                className="tool-card__trigger"
+                aria-expanded={isOpen}
+                aria-controls={panelId}
+                onClick={() => setOpenGroup((prev) => (prev === group.index ? '' : group.index))}
+              >
+                <span className="tool-card__top">
+                  <span className="tool-card__num">{group.index}</span>
+                  <span className="tool-card__count">{group.tools.length} tools</span>
+                </span>
+                <span className="tool-card__heading-row">
+                  <h3>{group.title}</h3>
+                  <span className="tool-card__chevron" aria-hidden="true">{isOpen ? '−' : '+'}</span>
+                </span>
+              </button>
+              <div id={panelId} className="tool-card__body">
+                <p>{group.detail}</p>
+                <div className="tag-list" aria-label={group.title + ' technologies'}>
+                  {group.tools.map((tool, toolIdx) => (
+                    <ToolTag key={tool} tool={tool} delay={0.04 + toolIdx * 0.03} amount={0.1} />
+                  ))}
+                </div>
+              </div>
+            </m.article>
+          );
+        })}
       </div>
       <Reveal delay={0.08}>
         <div className="foundation-strip">

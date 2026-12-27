@@ -10,5 +10,7 @@ export const ASSET_SIZES = {
   "/Music/Myrone - Play the Space Dude.m4a": 2873880,
   "/Music/Trees and Lucy - Skate.m4a": 1950538,
   "/videos/neo-cash-ai-demo.mp4": 5354577,
+  "/videos/neo-cash-ai/demo.mp4": 5354577,
+  "/videos/personal-portfolio/demo.mp4": 3562717,
   "/videos/portfolio-demo.mp4": 3562717
 };
