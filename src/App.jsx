@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react';
 import { AudioControl } from './components/AudioControl.jsx';
 import { LoadingScreen } from './components/LoadingScreen.jsx';
+import { TornShardOverlay } from './components/TornShardOverlay.jsx';
 import { SiteFooter } from './components/SiteFooter.jsx';
 import { SiteHeader } from './components/SiteHeader.jsx';
 import { getGithubPortfolioSync, mergeToolGroups } from './data/githubSync.js';
@@ -53,6 +54,10 @@ const PortfolioMain = memo(function PortfolioMain({
 function App() {
   const { theme, toggleTheme } = useTheme();
   const [isLoading, setIsLoading] = useState(true);
+  const [tornShard, setTornShard] = useState(null);
+  const shardIdRef = useRef(0);
+  const postExitGuardRef = useRef(false);
+  const guardCleanupRef = useRef(null);
   useSmoothScroll({ ready: !isLoading });
   useWaterRipple();
   useMobileWave();
@@ -115,7 +120,11 @@ function App() {
 
   useEffect(() => {
     const tryStart = (event) => {
-      if (event.target instanceof Element && event.target.closest('.audio-dock')) {
+      if (postExitGuardRef.current) return;
+      if (
+        event.target instanceof Element &&
+        (event.target.closest('.audio-dock') || event.target.closest('.preloader'))
+      ) {
         return;
       }
       if (!audioManager.getState().playing) {
@@ -138,6 +147,43 @@ function App() {
     },
     [theme, toggleTheme],
   );
+
+  const handleSpawnShard = useCallback((shard) => {
+    const id = ++shardIdRef.current;
+    setTornShard({ ...shard, id });
+  }, []);
+
+  const handleShardDone = useCallback((id) => {
+    setTornShard((prev) => (prev && prev.id === id ? null : prev));
+  }, []);
+
+  /* Prevent a finger/pointer still held down at loader exit from clicking home page or starting music */
+  const handlePointerStillDownAtExit = useCallback(() => {
+    guardCleanupRef.current?.();
+    postExitGuardRef.current = true;
+    const clear = () => {
+      postExitGuardRef.current = false;
+      window.removeEventListener('pointerup', swallow, true);
+      window.removeEventListener('click', swallow, true);
+      window.removeEventListener('touchend', swallow, true);
+      window.clearTimeout(timer);
+      guardCleanupRef.current = null;
+    };
+    const swallow = (event) => {
+      event.stopPropagation();
+      if (event.cancelable) event.preventDefault();
+      if (event.type === 'pointerup' || event.type === 'click' || event.type === 'touchend') {
+        window.setTimeout(clear, 60);
+      }
+    };
+    const timer = window.setTimeout(clear, 1500);
+    window.addEventListener('pointerup', swallow, true);
+    window.addEventListener('click', swallow, true);
+    window.addEventListener('touchend', swallow, true);
+    guardCleanupRef.current = clear;
+  }, []);
+
+  useEffect(() => () => guardCleanupRef.current?.(), []);
 
   const handleLoadingComplete = useCallback(() => {
     if (!window.location.hash) {
@@ -230,7 +276,14 @@ function App() {
   return (
     <LazyMotion features={domAnimation} strict>
       <MotionConfig reducedMotion="user">
-        {isLoading && <LoadingScreen onComplete={handleLoadingComplete} />}
+        {isLoading && (
+          <LoadingScreen
+            onComplete={handleLoadingComplete}
+            onSpawnShard={handleSpawnShard}
+            onPointerStillDownAtExit={handlePointerStillDownAtExit}
+          />
+        )}
+        <TornShardOverlay shard={tornShard} onDone={handleShardDone} />
         <div ref={shellRef} className="site-shell">
           <a className="skip-link" href="#main">Skip to content</a>
           <SiteHeader theme={theme} onToggleTheme={handleToggleTheme} activeSection={activeSection} />

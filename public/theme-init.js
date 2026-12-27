@@ -2,14 +2,7 @@
   try {
     var key = 'ruhan-last-theme';
     var prev = localStorage.getItem(key);
-    var theme =
-      prev === 'dark'
-        ? 'light'
-        : prev === 'light'
-          ? 'dark'
-          : Math.random() < 0.5
-            ? 'dark'
-            : 'light';
+    var theme = prev === 'light' ? 'dark' : 'light';
     localStorage.setItem(key, theme);
     document.documentElement.dataset.theme = theme;
     var meta = document.querySelector('meta[name="theme-color"]');

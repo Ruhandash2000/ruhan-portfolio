@@ -1,315 +1,413 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { TOOL_BRANDS } from '../../data/portfolio.js';
-import { audioManager } from '../../utils/audioManager.js';
-import { BREAK_AWAY_PX, clamp } from './preloaderConstants.js';
+import {
+  HIT_RADIUS_PX,
+  VACUUM_EASE,
+  getIconLayout,
+  getThemeBrandColor,
+} from './preloaderConstants.js';
 
 export function usePreloaderIconInteraction({
+  loaderRef,
   stageRef,
+  toolRefsMap,
+  iconAnimsRef,
   audioRef,
   pointerRef,
-  isPointerDownRef,
-  isHeldRef,
-  isBlastingRef,
-  caughtIconRef,
-  isBadgeHeld,
-  setIsBadgeHeld,
-  isBadgeHeldRef,
+  phaseRef,
+  onStartHold,
+  onEndHold,
+  onSpawnShard,
+  onPointerStillDownAtExit,
   spawnRipple,
 }) {
-  const [caughtIcon, setCaughtIcon] = useState(null);
-  const [pullOffset, setPullOffset] = useState({ x: 0, y: 0 });
-  const [rippedIcons, setRippedIcons] = useState(() => new Map());
-  const [tornShards, setTornShards] = useState([]);
+  const [caughtName, setCaughtName] = useState(null);
   const [heldBrand, setHeldBrand] = useState(null);
 
-  const caughtToolRef = useRef(null);
-  const caughtInnerRef = useRef(null);
-  const caughtDirRef = useRef({ dirX: 0, dirY: 0, startTime: 0 });
-  const pullOffsetRef = useRef({ x: 0, y: 0 });
-  const shardIdRef = useRef(0);
+  const activePointerIdRef = useRef(null);
+  const caughtDataRef = useRef(null);
+  const lastHoveredRef = useRef(null);
+  const pullRef = useRef({ x: 0, y: 0, targetX: 0, targetY: 0, rafId: 0 });
+  const stageRectRef = useRef(null);
+
+  const refreshStageRect = useCallback(() => {
+    if (stageRef.current) {
+      stageRectRef.current = stageRef.current.getBoundingClientRect();
+    }
+    return stageRectRef.current;
+  }, [stageRef]);
 
   useEffect(() => {
-    caughtIconRef.current = caughtIcon;
-    isBadgeHeldRef.current = isBadgeHeld;
-    isHeldRef.current = Boolean(caughtIcon || isBadgeHeld);
-  }, [caughtIcon, isBadgeHeld, caughtIconRef, isBadgeHeldRef, isHeldRef]);
+    refreshStageRect();
+    window.addEventListener('resize', refreshStageRect);
+    return () => window.removeEventListener('resize', refreshStageRect);
+  }, [refreshStageRect]);
 
-  /* Real-time escalating desperation tremor + gradual brand-color tension (0 -> 1) */
-  useEffect(() => {
-    if (!caughtIcon) return undefined;
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reducedMotion) return undefined;
+  const applyGrabTransform = useCallback(() => {
+    const data = caughtDataRef.current;
+    if (!data) return;
+    const el = toolRefsMap.current.get(data.name);
+    if (!el) return;
+    const pull = pullRef.current;
+    const tx = data.anchorX + pull.x;
+    const ty = data.anchorY + pull.y;
+    el.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(1.18)`;
+  }, [toolRefsMap]);
 
-    let rafId = 0;
-    const start = performance.now();
-    const len = Math.hypot(caughtIcon.anchorX, caughtIcon.anchorY) || 1;
-    const dirX = -caughtIcon.anchorX / len;
-    const dirY = -caughtIcon.anchorY / len;
-    const perpX = -dirY;
-    const perpY = dirX;
-    caughtDirRef.current = { dirX, dirY, startTime: start };
-
-    const animateTension = (now) => {
-      const el = caughtInnerRef.current;
-      const toolEl = caughtToolRef.current;
-      const p = Math.min(1, (now - start) / 1720);
-      const easeP = p * p;
-
-      if (toolEl) {
-        toolEl.style.setProperty('--tension', easeP.toFixed(3));
-      }
-      audioRef.current?.setTension(easeP);
-
-      if (el) {
-        const pullMag = 1.5 + easeP * 8;
-        const freq = 18 + easeP * 44;
-        const vibAmp = 0.25 + easeP * 3.1;
-        const vib = Math.sin((now - start) * 0.001 * freq * Math.PI * 2) * vibAmp;
-        const jitterFwd = Math.cos((now - start) * 0.001 * (freq * 0.7) * Math.PI * 2) * (0.4 + easeP * 2.2);
-
-        const tx = dirX * (pullMag + jitterFwd) + perpX * vib;
-        const ty = dirY * (pullMag + jitterFwd) + perpY * vib;
-        const sc = 1 - easeP * 0.06;
-
-        el.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(${sc.toFixed(3)})`;
-      }
-      rafId = window.requestAnimationFrame(animateTension);
-    };
-
-    rafId = window.requestAnimationFrame(animateTension);
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      if (caughtInnerRef.current) {
-        caughtInnerRef.current.style.transform = '';
-      }
-      if (caughtToolRef.current) {
-        caughtToolRef.current.style.removeProperty('--tension');
+  const schedulePullRaf = useCallback(() => {
+    const pull = pullRef.current;
+    if (pull.rafId) return;
+    const step = () => {
+      pull.rafId = 0;
+      if (!caughtDataRef.current) return;
+      pull.x += (pull.targetX - pull.x) * 0.45;
+      pull.y += (pull.targetY - pull.y) * 0.45;
+      applyGrabTransform();
+      if (Math.abs(pull.targetX - pull.x) > 0.15 || Math.abs(pull.targetY - pull.y) > 0.15) {
+        pull.rafId = window.requestAnimationFrame(step);
       }
     };
-  }, [caughtIcon, audioRef]);
+    pull.rafId = window.requestAnimationFrame(step);
+  }, [applyGrabTransform]);
 
-  const getStageCoords = useCallback(
-    (clientX, clientY) => {
-      const stage = stageRef.current;
-      if (!stage) return { x: 0, y: 0 };
-      const rect = stage.getBoundingClientRect();
-      return {
-        x: clientX - (rect.left + rect.width / 2),
-        y: clientY - (rect.top + rect.height / 2),
-      };
+  const snapIconIntoBadge = useCallback(
+    (data) => {
+      const el = toolRefsMap.current.get(data.name);
+      if (!el) return;
+      const innerEl = el.querySelector('.preloader__tool-inner');
+      if (innerEl) innerEl.style.transform = '';
+      const anim = iconAnimsRef.current.get(data.name);
+      if (anim) {
+        try {
+          anim.cancel();
+        } catch {}
+        iconAnimsRef.current.delete(data.name);
+      }
+      const computed = window.getComputedStyle(el);
+      const startTransform =
+        computed.transform && computed.transform !== 'none'
+          ? computed.transform
+          : el.style.transform || `translate3d(${data.anchorX}px, ${data.anchorY}px, 0) scale(1.18)`;
+      el.animate(
+        [
+          { transform: startTransform, opacity: 1 },
+          { transform: 'translate3d(0px, 0px, 0) scale(0.16)', opacity: 0 },
+        ],
+        { duration: 240, easing: VACUUM_EASE, fill: 'forwards' },
+      );
     },
-    [stageRef],
+    [iconAnimsRef, toolRefsMap],
   );
 
-  const tearCaughtIcon = useCallback(
-    (forceReleasePointer = false) => {
-      const current = caughtIconRef.current;
-      if (!current) return;
+  const releaseGrab = useCallback(
+    (clientX, clientY, pointerType = 'mouse', cancelled = false, isAutoSnap = false) => {
+      const data = caughtDataRef.current;
+      if (!data) return;
 
-      const tearX = current.anchorX + pullOffsetRef.current.x;
-      const tearY = current.anchorY + pullOffsetRef.current.y;
-      const ptr = pointerRef.current;
-      const tipPos = ptr.active ? getStageCoords(ptr.x, ptr.y) : { x: tearX, y: tearY };
-
-      const dx = tipPos.x - tearX;
-      const dy = tipPos.y - tearY;
-      const grabLen = Math.hypot(dx, dy);
-      const refX = grabLen > 4 ? dx : current.anchorX;
-      const refY = grabLen > 4 ? dy : current.anchorY;
-      const shardRotate = Math.round((Math.atan2(refY, refX) * 180) / Math.PI + 135);
-
-      caughtIconRef.current = null;
-      pullOffsetRef.current = { x: 0, y: 0 };
-      setCaughtIcon(null);
-      setPullOffset({ x: 0, y: 0 });
-      const theme =
-        document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-      audioRef.current?.playBlast(theme);
-      audioManager.setDuck(false, 1, 380);
-
-      if (forceReleasePointer) {
-        isPointerDownRef.current = false;
-        isHeldRef.current = false;
+      const pull = pullRef.current;
+      if (pull.rafId) {
+        window.cancelAnimationFrame(pull.rafId);
+        pull.rafId = 0;
       }
 
-      setRippedIcons((prev) => {
-        const next = new Map(prev);
-        next.set(current.name, current.brandBg);
-        return next;
+      const px = typeof clientX === 'number' ? clientX : pointerRef.current.x;
+      const py = typeof clientY === 'number' ? clientY : pointerRef.current.y;
+      const isTouch = pointerType === 'touch' || data.isTouch;
+      const activeId = activePointerIdRef.current;
+
+      caughtDataRef.current = null;
+      activePointerIdRef.current = null;
+      pull.x = 0;
+      pull.y = 0;
+      pull.targetX = 0;
+      pull.targetY = 0;
+      setCaughtName(null);
+
+      if (isAutoSnap) {
+        onPointerStillDownAtExit?.(activeId);
+      }
+
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      if (isAutoSnap) {
+        snapIconIntoBadge(data);
+        if (!reducedMotion && Number.isFinite(px) && Number.isFinite(py)) {
+          const dx = px - data.startClientX;
+          const dy = py - data.startClientY;
+          const rotate = Math.round((Math.atan2(dy || data.anchorY, dx || data.anchorX) * 180) / Math.PI + 135);
+          onSpawnShard?.({
+            x: px,
+            y: py,
+            rotate,
+            brandColor: data.brandColor,
+            isTouch,
+          });
+          spawnRipple(px, py, true);
+        }
+        return;
+      }
+
+      // Restore icon smoothly if released manually before vacuum, else snap in
+      const el = toolRefsMap.current.get(data.name);
+      if (el) {
+        const innerEl = el.querySelector('.preloader__tool-inner');
+        if (innerEl) innerEl.style.transform = '';
+        const layout = getIconLayout(data.icon, window.innerWidth, window.innerHeight);
+        const anim = iconAnimsRef.current.get(data.name);
+        if (anim) {
+          try {
+            anim.cancel();
+          } catch {}
+          iconAnimsRef.current.delete(data.name);
+        }
+        el.animate(
+          [
+            {
+              transform:
+                el.style.transform || `translate3d(${data.anchorX}px, ${data.anchorY}px, 0) scale(1.18)`,
+              opacity: 1,
+            },
+            {
+              transform: `translate3d(${layout.targetX}px, ${layout.targetY}px, 0) scale(1)`,
+              opacity: 1,
+            },
+          ],
+          { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' },
+        );
+      }
+
+      if (!cancelled && !reducedMotion && Number.isFinite(px) && Number.isFinite(py)) {
+        const dx = px - data.startClientX;
+        const dy = py - data.startClientY;
+        const rotate = Math.round((Math.atan2(dy || data.anchorY, dx || data.anchorX) * 180) / Math.PI + 135);
+        onSpawnShard?.({
+          x: px,
+          y: py,
+          rotate,
+          brandColor: data.brandColor,
+          isTouch,
+        });
+        spawnRipple(px, py, true);
+      }
+
+      onEndHold(cancelled);
+    },
+    [
+      iconAnimsRef,
+      onEndHold,
+      onPointerStillDownAtExit,
+      onSpawnShard,
+      pointerRef,
+      snapIconIntoBadge,
+      spawnRipple,
+      toolRefsMap,
+    ],
+  );
+
+  const autoSnap = useCallback(() => {
+    if (!caughtDataRef.current) return;
+    releaseGrab(undefined, undefined, caughtDataRef.current.isTouch ? 'touch' : 'mouse', false, true);
+  }, [releaseGrab]);
+
+  const handlePointerDown = useCallback(
+    (e) => {
+      // Grabbing closes once vacuum starts
+      if (
+        phaseRef.current === 'vacuuming' ||
+        phaseRef.current === 'releasing' ||
+        phaseRef.current === 'exiting'
+      ) {
+        return;
+      }
+      if (e.isPrimary === false) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (activePointerIdRef.current !== null) return;
+
+      pointerRef.current = { x: e.clientX, y: e.clientY, active: e.pointerType !== 'touch' };
+      spawnRipple(e.clientX, e.clientY, true);
+
+      // Touch audio unlocks on pointerup/touchend, never pointerdown
+      if (e.pointerType !== 'touch') {
+        audioRef.current?.unlock();
+      }
+
+      const stageRect = refreshStageRect();
+      if (!stageRect) return;
+
+      // Single hit test: nearest fully visible icon center within 24px
+      let bestMatch = null;
+      let bestDist = HIT_RADIUS_PX;
+
+      toolRefsMap.current.forEach((el, name) => {
+        if (!el) return;
+        const opacity = parseFloat(window.getComputedStyle(el).opacity);
+        if (opacity < 0.95) return;
+        const rect = el.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const dist = Math.hypot(e.clientX - cx, e.clientY - cy);
+        if (dist <= bestDist) {
+          bestDist = dist;
+          bestMatch = { el, name, cx, cy };
+        }
       });
 
-      const id = ++shardIdRef.current;
-      setTornShards((prev) => [
-        ...prev,
-        { id, x: tipPos.x, y: tipPos.y, rotate: shardRotate, brandBg: current.brandBg },
-      ]);
-      window.setTimeout(() => {
-        setTornShards((prev) => prev.filter((s) => s.id !== id));
-      }, 380);
+      if (!bestMatch) return;
 
-      const stage = stageRef.current;
-      if (stage) {
-        const rect = stage.getBoundingClientRect();
-        spawnRipple(rect.left + rect.width / 2 + tipPos.x, rect.top + rect.height / 2 + tipPos.y, true);
+      activePointerIdRef.current = e.pointerId;
+      try {
+        loaderRef.current?.setPointerCapture(e.pointerId);
+      } catch {}
+
+      const anchorX = bestMatch.cx - (stageRect.left + stageRect.width / 2);
+      const anchorY = bestMatch.cy - (stageRect.top + stageRect.height / 2);
+
+      const anim = iconAnimsRef.current.get(bestMatch.name);
+      if (anim) {
+        try {
+          anim.cancel();
+        } catch {}
+        iconAnimsRef.current.delete(bestMatch.name);
       }
-    },
-    [audioRef, caughtIconRef, getStageCoords, isHeldRef, isPointerDownRef, pointerRef, spawnRipple, stageRef],
-  );
+      bestMatch.el.style.opacity = '1';
+      bestMatch.el.style.transform = `translate3d(${anchorX.toFixed(2)}px, ${anchorY.toFixed(2)}px, 0) scale(1.18)`;
 
-  const tearCaughtIconRef = useRef(tearCaughtIcon);
-  useEffect(() => {
-    tearCaughtIconRef.current = tearCaughtIcon;
-  }, [tearCaughtIcon]);
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      const brandColor = getThemeBrandColor(bestMatch.name, isDark);
 
-  const isElementCatchable = useCallback(
-    (el) => {
-      if (!el || isBlastingRef.current) return false;
-      return parseFloat(window.getComputedStyle(el).opacity) > 0.25;
-    },
-    [isBlastingRef],
-  );
+      caughtDataRef.current = {
+        name: bestMatch.name,
+        anchorX,
+        anchorY,
+        brandColor,
+        isTouch: e.pointerType === 'touch',
+        icon: bestMatch.el._iconMeta,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+      };
+      pullRef.current.x = 0;
+      pullRef.current.y = 0;
+      pullRef.current.targetX = 0;
+      pullRef.current.targetY = 0;
 
-  const catchIcon = useCallback(
-    (name, anchorX, anchorY, clientX, clientY) => {
-      if (caughtIconRef.current || isBlastingRef.current) return;
-      const brandBg =
-        TOOL_BRANDS[name]?.bg ||
-        (name === 'TanStack' ? TOOL_BRANDS['TanStack Start/Router']?.bg : null) ||
-        '#f2f2ec';
-      const next = { name, anchorX, anchorY, brandBg };
-      caughtIconRef.current = next;
-      pullOffsetRef.current = { x: 0, y: 0 };
-      isHeldRef.current = true;
-      setHeldBrand(brandBg);
-      setCaughtIcon(next);
-      setPullOffset({ x: 0, y: 0 });
-      spawnRipple(clientX, clientY, true);
+      setCaughtName(bestMatch.name);
+      setHeldBrand(brandColor);
 
-      const theme =
-        document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-      audioRef.current?.startCatch(name, theme);
-      audioManager.setDuck(true, 0.5, 240);
+      audioRef.current?.startCatch(bestMatch.name, isDark ? 'dark' : 'light');
+      onStartHold(bestMatch.name);
+
       if (typeof navigator !== 'undefined' && navigator.vibrate) {
         navigator.vibrate(14);
       }
     },
-    [audioRef, caughtIconRef, isBlastingRef, isHeldRef, spawnRipple],
+    [
+      audioRef,
+      iconAnimsRef,
+      loaderRef,
+      onStartHold,
+      phaseRef,
+      pointerRef,
+      refreshStageRect,
+      spawnRipple,
+      toolRefsMap,
+    ],
   );
 
-  const handleStagePointerDown = useCallback(
-    (e) => {
-      isPointerDownRef.current = true;
-      pointerRef.current = { x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, active: true };
-      spawnRipple(e.clientX, e.clientY, true);
-
-      if (caughtIconRef.current) {
-        audioRef.current?.unlock();
-      } else {
-        const el = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('[data-tool-name]');
-        const toolName = el?.getAttribute('data-tool-name');
-        if (toolName && isElementCatchable(el)) {
-          const pos = getStageCoords(e.clientX, e.clientY);
-          catchIcon(toolName, pos.x, pos.y, e.clientX, e.clientY);
-        }
-      }
-    },
-    [audioRef, catchIcon, caughtIconRef, getStageCoords, isElementCatchable, isPointerDownRef, pointerRef, spawnRipple],
-  );
-
-  const handleStagePointerMove = useCallback(
+  const handlePointerMove = useCallback(
     (e) => {
       const ptr = pointerRef.current;
       ptr.x = e.clientX;
       ptr.y = e.clientY;
-      ptr.active = true;
+      ptr.active = e.pointerType !== 'touch';
 
-      const dx = e.clientX - ptr.lastX;
-      const dy = e.clientY - ptr.lastY;
-      if (dx * dx + dy * dy >= 484) {
-        ptr.lastX = e.clientX;
-        ptr.lastY = e.clientY;
-        spawnRipple(e.clientX, e.clientY, false);
-      }
+      if (!caughtDataRef.current) {
+        if (e.pointerType !== 'touch') {
+          const lastX = ptr.lastRippleX ?? -999;
+          const lastY = ptr.lastRippleY ?? -999;
+          if ((e.clientX - lastX) ** 2 + (e.clientY - lastY) ** 2 >= 484) {
+            ptr.lastRippleX = e.clientX;
+            ptr.lastRippleY = e.clientY;
+            spawnRipple(e.clientX, e.clientY, false);
+          }
 
-      if (tornShards.length > 0) {
-        const tip = getStageCoords(e.clientX, e.clientY);
-        setTornShards((prev) =>
-          prev.length === 0 ? prev : prev.map((s) => ({ ...s, x: tip.x, y: tip.y })),
-        );
-      }
-
-      const active = caughtIconRef.current;
-      if (active) {
-        const pos = getStageCoords(e.clientX, e.clientY);
-        const offsetX = pos.x - active.anchorX;
-        const offsetY = pos.y - active.anchorY;
-        const dist = Math.hypot(offsetX, offsetY);
-
-        if (dist > BREAK_AWAY_PX) {
-          tearCaughtIcon(false);
-          isHeldRef.current = Boolean(isBadgeHeldRef.current);
-        } else {
-          const nextPull = {
-            x: Math.round(clamp(offsetX * 0.36, -22, 22)),
-            y: Math.round(clamp(offsetY * 0.36, -22, 22)),
-          };
-          pullOffsetRef.current = nextPull;
-          setPullOffset(nextPull);
+          // Hover sound only — never grabs
+          const hoverEl = e.target instanceof Element ? e.target.closest?.('[data-tool-name]') : null;
+          const hoverName = hoverEl?.getAttribute('data-tool-name') || null;
+          if (hoverName && hoverName !== lastHoveredRef.current) {
+            lastHoveredRef.current = hoverName;
+            audioRef.current?.playHover?.(hoverName);
+          } else if (!hoverName) {
+            lastHoveredRef.current = null;
+          }
         }
-      } else if (e.pointerType === 'touch' || isPointerDownRef.current) {
-        const el = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('[data-tool-name]');
-        const toolName = el?.getAttribute('data-tool-name');
-        if (toolName && isElementCatchable(el)) {
-          const pos = getStageCoords(e.clientX, e.clientY);
-          catchIcon(toolName, pos.x, pos.y, e.clientX, e.clientY);
-        }
+        return;
       }
+
+      if (activePointerIdRef.current !== e.pointerId) return;
+
+      const data = caughtDataRef.current;
+      const dx = e.clientX - data.startClientX;
+      const dy = e.clientY - data.startClientY;
+      const dist = Math.hypot(dx, dy) || 1;
+      const maxPull = 34;
+      const resist = maxPull * Math.tanh(dist / 75);
+      pullRef.current.targetX = (dx / dist) * resist;
+      pullRef.current.targetY = (dy / dist) * resist;
+      schedulePullRaf();
     },
-    [
-      catchIcon,
-      caughtIconRef,
-      getStageCoords,
-      isBadgeHeldRef,
-      isElementCatchable,
-      isHeldRef,
-      isPointerDownRef,
-      pointerRef,
-      spawnRipple,
-      tearCaughtIcon,
-      tornShards.length,
-    ],
+    [audioRef, pointerRef, schedulePullRaf, spawnRipple],
   );
 
-  const handleStagePointerUp = useCallback(() => {
-    isPointerDownRef.current = false;
-    tearCaughtIcon(true);
-    setIsBadgeHeld(false);
-    isHeldRef.current = false;
-  }, [isHeldRef, isPointerDownRef, setIsBadgeHeld, tearCaughtIcon]);
+  const handlePointerUp = useCallback(
+    (e) => {
+      if (e.pointerType === 'touch') {
+        audioRef.current?.unlock();
+      }
+      if (activePointerIdRef.current !== null && activePointerIdRef.current !== e.pointerId) {
+        return;
+      }
+      try {
+        if (loaderRef.current?.hasPointerCapture?.(e.pointerId)) {
+          loaderRef.current.releasePointerCapture(e.pointerId);
+        }
+      } catch {}
+      releaseGrab(e.clientX, e.clientY, e.pointerType, false, false);
+    },
+    [audioRef, loaderRef, releaseGrab],
+  );
 
-  const handleStagePointerLeave = useCallback(() => {
-    pointerRef.current.active = false;
-    isPointerDownRef.current = false;
-    tearCaughtIcon(true);
-    setIsBadgeHeld(false);
-    isHeldRef.current = false;
-  }, [isHeldRef, isPointerDownRef, pointerRef, setIsBadgeHeld, tearCaughtIcon]);
+  const handlePointerCancel = useCallback(
+    (e) => {
+      if (activePointerIdRef.current !== null && activePointerIdRef.current !== e.pointerId) {
+        return;
+      }
+      releaseGrab(e.clientX, e.clientY, e.pointerType, true, false);
+    },
+    [releaseGrab],
+  );
+
+  const handleTouchEndUnlock = useCallback(() => {
+    audioRef.current?.unlock();
+  }, [audioRef]);
+
+  useEffect(() => {
+    const onBlur = () => {
+      pointerRef.current.active = false;
+      if (caughtDataRef.current) {
+        releaseGrab(undefined, undefined, 'mouse', true, false);
+      }
+    };
+    window.addEventListener('blur', onBlur);
+    return () => window.removeEventListener('blur', onBlur);
+  }, [pointerRef, releaseGrab]);
 
   return {
-    caughtIcon,
-    pullOffset,
-    rippedIcons,
-    tornShards,
+    caughtName,
     heldBrand,
-    caughtToolRef,
-    caughtInnerRef,
-    tearCaughtIconRef,
-    getStageCoords,
-    isElementCatchable,
-    catchIcon,
-    handleStagePointerDown,
-    handleStagePointerMove,
-    handleStagePointerUp,
-    handleStagePointerLeave,
+    autoSnap,
+    handlePointerDown,
+    handlePointerMove,
+    handlePointerUp,
+    handlePointerCancel,
+    handleTouchEndUnlock,
   };
 }
