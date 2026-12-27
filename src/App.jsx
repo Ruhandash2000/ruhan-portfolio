@@ -2,10 +2,16 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react';
 import { AudioControl } from './components/AudioControl.jsx';
 import { LoadingScreen } from './components/LoadingScreen.jsx';
+import { buildOrbitalIcons } from './components/preloader/preloaderConstants.js';
 import { TornShardOverlay } from './components/TornShardOverlay.jsx';
 import { SiteFooter } from './components/SiteFooter.jsx';
 import { SiteHeader } from './components/SiteHeader.jsx';
-import { getGithubPortfolioSync, mergeToolGroups } from './data/githubSync.js';
+import {
+  getGithubPortfolioSync,
+  getLoaderTools,
+  mergeProjects,
+  mergeToolGroups,
+} from './data/githubSync.js';
 import { navigation, projects, toolGroups } from './data/portfolio.js';
 import { useActiveSection } from './hooks/useActiveSection.js';
 import { useMobileWave } from './hooks/useMobileWave.js';
@@ -77,10 +83,15 @@ function App() {
     [githubSync],
   );
 
-  const visibleProjects = useMemo(() => {
-    const base = projects.slice(0, 2);
-    return githubSync?.latestProject ? [...base, githubSync.latestProject] : base;
-  }, [githubSync]);
+  const visibleProjects = useMemo(
+    () => mergeProjects(projects, githubSync),
+    [githubSync],
+  );
+
+  const loaderIcons = useMemo(
+    () => buildOrbitalIcons(getLoaderTools(toolGroups, githubSync)),
+    [githubSync],
+  );
 
   useEffect(() => {
     setLenisPaused('preloader', isLoading);
@@ -278,6 +289,7 @@ function App() {
       <MotionConfig reducedMotion="user">
         {isLoading && (
           <LoadingScreen
+            icons={loaderIcons}
             onComplete={handleLoadingComplete}
             onSpawnShard={handleSpawnShard}
             onPointerStillDownAtExit={handlePointerStillDownAtExit}

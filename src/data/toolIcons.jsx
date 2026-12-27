@@ -262,6 +262,35 @@ const ICON_ALIASES = {
 
 export const TOOL_ICON_MAP = Object.fromEntries(TOOL_ICONS.map((item) => [item.name, item.svg]));
 
+export function MonogramIcon({ name }) {
+  const letters = String(name || '?')
+    .replace(/[^a-zA-Z0-9]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || '')
+    .join('')
+    .slice(0, 2) || '?';
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+      <rect x="3" y="3" width="18" height="18" rx="4" />
+      <text
+        x="12"
+        y="15.2"
+        textAnchor="middle"
+        fill="currentColor"
+        stroke="none"
+        fontSize="8.5"
+        fontWeight="600"
+        fontFamily="system-ui, sans-serif"
+      >
+        {letters}
+      </text>
+    </svg>
+  );
+}
+
 export function getToolIcon(name) {
-  return TOOL_ICON_MAP[ICON_ALIASES[name] || name] || null;
+  const key = ICON_ALIASES[name] || name;
+  return TOOL_ICON_MAP[key] || <MonogramIcon name={name} />;
 }

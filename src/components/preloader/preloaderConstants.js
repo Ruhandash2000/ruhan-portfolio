@@ -1,5 +1,5 @@
 import { TOOL_ICONS } from '../../data/toolIcons.jsx';
-import { TOOL_BRANDS } from '../../data/portfolio.js';
+import { getToolEntry } from '../../data/toolRegistry.js';
 
 export const EASE_OUT = [0.22, 1, 0.36, 1];
 export const LOGO_POP_EASE = 'cubic-bezier(0.22, 1.24, 0.36, 1)';
@@ -156,58 +156,11 @@ export function getIconLayout(icon, viewportWidth, viewportHeight) {
   return { targetX, targetY, startX, startY, keyframes };
 }
 
-function parseHex(hex) {
-  if (!hex || typeof hex !== 'string') return null;
-  const clean = hex.replace('#', '').trim();
-  if (clean.length === 3) {
-    return [
-      parseInt(clean[0] + clean[0], 16),
-      parseInt(clean[1] + clean[1], 16),
-      parseInt(clean[2] + clean[2], 16),
-    ];
-  }
-  if (clean.length === 6) {
-    return [
-      parseInt(clean.slice(0, 2), 16),
-      parseInt(clean.slice(2, 4), 16),
-      parseInt(clean.slice(4, 6), 16),
-    ];
-  }
-  return null;
-}
-
-function toHex([r, g, b]) {
-  return (
-    '#' +
-    [r, g, b]
-      .map((v) => clamp(Math.round(v), 0, 255).toString(16).padStart(2, '0'))
-      .join('')
-  );
-}
-
-/* Theme-adjusted brand color: darkened on light if faint, lightened on dark if near-black */
+/* Theme-adjusted brand color read directly from the unified tool registry */
 export function getThemeBrandColor(toolName, isDark) {
-  const raw =
-    TOOL_BRANDS[toolName]?.bg ||
-    (toolName === 'TanStack' ? TOOL_BRANDS['TanStack Start/Router']?.bg : null) ||
-    '#575852';
-
-  if (toolName === 'GitHub' || toolName === 'Radix UI') {
-    return isDark ? '#d8dad2' : '#171816';
+  const entry = getToolEntry(toolName);
+  if (entry) {
+    return isDark ? entry.brandDark : entry.brandLight;
   }
-
-  const rgb = parseHex(raw);
-  if (!rgb) return isDark ? '#f2f2ec' : '#171816';
-
-  const [r, g, b] = rgb;
-  const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-
-  if (!isDark && lum > 0.34) {
-    const factor = lum > 0.65 ? 0.42 : 0.62;
-    return toHex([r * factor + 23 * (1 - factor), g * factor + 24 * (1 - factor), b * factor + 22 * (1 - factor)]);
-  }
-  if (isDark && lum < 0.14) {
-    return toHex([r + (242 - r) * 0.45, g + (242 - g) * 0.45, b + (236 - b) * 0.45]);
-  }
-  return raw;
+  return isDark ? '#d8dad2' : '#575852';
 }

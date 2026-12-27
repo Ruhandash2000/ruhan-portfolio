@@ -1,52 +1,11 @@
-/* Scheduled & on-demand GitHub repository + stack scanner (Option B) */
+/* Scheduled & on-demand GitHub repository + unified registry stack scanner */
 import fs from 'node:fs';
 import path from 'node:path';
+import { isBlockedTool, resolveRegistryTool } from '../src/data/toolRegistry.js';
 
 const USERNAME = 'Ruhandash2000';
 const EXCLUDED_REPOS = new Set(['neo-cash-clone', 'ruhan-portfolio', 'ruhandash2000']);
-const BLOCKED_TOOLS = new Set([
-  'google cloud',
-  'gcp',
-  'cloudflare',
-  'cloudflare workers',
-  'wrangler',
-]);
-
-const TOOL_NORMALIZATION = {
-  javascript: { name: 'JavaScript', group: '01' },
-  typescript: { name: 'TypeScript', group: '01' },
-  python: { name: 'Python', group: '01' },
-  java: { name: 'Java', group: '01' },
-  c: { name: 'C', group: '01' },
-  'c++': { name: 'C++', group: '01' },
-  sql: { name: 'SQL', group: '01' },
-  postgresql: { name: 'PostgreSQL', group: '01' },
-  mysql: { name: 'MySQL', group: '01' },
-  sqlite: { name: 'SQLite', group: '01' },
-  react: { name: 'React 19', group: '02' },
-  'next.js': { name: 'Next.js', group: '02' },
-  nextjs: { name: 'Next.js', group: '02' },
-  vite: { name: 'Vite', group: '02' },
-  supabase: { name: 'Supabase', group: '02' },
-  html: { name: 'HTML5', group: '02' },
-  html5: { name: 'HTML5', group: '02' },
-  css: { name: 'CSS3', group: '02' },
-  css3: { name: 'CSS3', group: '02' },
-  tailwindcss: { name: 'Tailwind CSS', group: '02' },
-  'tailwind css': { name: 'Tailwind CSS', group: '02' },
-  nodejs: { name: 'Node.js', group: '02' },
-  express: { name: 'Express', group: '02' },
-  docker: { name: 'Docker Desktop', group: '03' },
-  figma: { name: 'Figma', group: '03' },
-};
-
-function normalizeTool(raw) {
-  if (!raw) return null;
-  const key = String(raw).trim().toLowerCase();
-  if (BLOCKED_TOOLS.has(key)) return null;
-  if (TOOL_NORMALIZATION[key]) return TOOL_NORMALIZATION[key];
-  return null;
-}
+const MAX_SYNC_PROJECTS = 4;
 
 function formatRepoTitle(name) {
   return String(name)
@@ -54,10 +13,79 @@ function formatRepoTitle(name) {
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+function safeHttpsUrl(url) {
+  if (!url || typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  return trimmed.startsWith('https://') ? trimmed : null;
+}
+
 async function fetchJson(url, headers) {
   const res = await fetch(url, { headers });
   if (!res.ok) throw new Error(`GitHub API ${res.status} for ${url}`);
   return res.json();
+}
+
+async function fetchFileText(owner, repo, filePath, headers) {
+  try {
+    const data = await fetchJson(
+      `https://api.github.com/repos/${owner}/${repo}/contents/${filePath}`,
+      headers,
+    );
+    if (data && data.encoding === 'base64' && typeof data.content === 'string') {
+      return Buffer.from(data.content, 'base64').toString('utf8');
+    }
+  } catch {}
+  return null;
+}
+
+function extractPackageJsonDeps(rawText) {
+  if (!rawText) return [];
+  try {
+    const pkg = JSON.parse(rawText);
+    return [
+      ...Object.keys(pkg.dependencies || {}),
+      ...Object.keys(pkg.devDependencies || {}),
+    ];
+  } catch {
+    return [];
+  }
+}
+
+function extractRequirementsDeps(rawText) {
+  if (!rawText) return [];
+  return rawText
+    .split(/\r?\n/)
+    .map((line) => line.replace(/#.*$/, '').trim())
+    .filter(Boolean)
+    .map((line) => line.split(/[<>=!~;\[\s]/)[0])
+    .filter(Boolean);
+}
+
+function recordTool(raw, addMatched, unmatchedSet) {
+  if (!raw) return;
+  const cleaned = String(raw).trim();
+  if (!cleaned || isBlockedTool(cleaned)) return;
+  const entry = resolveRegistryTool(cleaned);
+  if (entry) {
+    addMatched(entry);
+  } else {
+    unmatchedSet.add(cleaned);
+  }
+}
+
+function writeUnmatchedSummary(unmatched) {
+  const list = Array.from(unmatched).sort((a, b) => a.localeCompare(b));
+  const summaryLines = [
+    '### GitHub Sync — Unmatched tool names (not published)',
+    list.length === 0 ? 'None.' : list.map((name) => `- \`${name}\``).join('\n'),
+  ];
+  const text = `${summaryLines.join('\n')}\n`;
+  console.log(text);
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    try {
+      fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n${text}`);
+    } catch {}
+  }
 }
 
 async function main() {
@@ -70,70 +98,100 @@ async function main() {
   }
 
   const repos = await fetchJson(
-    `https://api.github.com/users/${USERNAME}/repos?sort=updated&per_page=12&type=owner`,
+    `https://api.github.com/users/${USERNAME}/repos?sort=pushed&direction=desc&per_page=20&type=owner`,
     headers,
   );
 
-  const candidates = repos.filter(
-    (r) => !r.fork && !r.archived && !EXCLUDED_REPOS.has(r.name.toLowerCase()),
-  );
+  const candidates = repos.filter((r) => {
+    if (r.fork || r.archived) return false;
+    if (EXCLUDED_REPOS.has(r.name.toLowerCase())) return false;
+    if (Array.isArray(r.topics) && r.topics.map((t) => t.toLowerCase()).includes('no-portfolio')) {
+      return false;
+    }
+    return true;
+  });
 
   const discoveredTools = { '01': [], '02': [], '03': [] };
-  const addTool = (raw) => {
-    const mapped = normalizeTool(raw);
-    if (!mapped) return;
-    if (!discoveredTools[mapped.group].includes(mapped.name)) {
-      discoveredTools[mapped.group].push(mapped.name);
+  const unmatched = new Set();
+
+  const addDiscovered = (entry) => {
+    const bucket = discoveredTools[entry.group];
+    if (bucket && !bucket.includes(entry.name)) {
+      bucket.push(entry.name);
     }
   };
 
+  const projects = [];
+
   for (const repo of candidates.slice(0, 6)) {
-    if (repo.language) addTool(repo.language);
+    const repoStack = [];
+    const addToRepo = (entry) => {
+      addDiscovered(entry);
+      if (!repoStack.includes(entry.name)) repoStack.push(entry.name);
+    };
+
+    if (repo.language) recordTool(repo.language, addToRepo, unmatched);
     if (Array.isArray(repo.topics)) {
-      repo.topics.forEach(addTool);
+      repo.topics.forEach((t) => recordTool(t, addToRepo, unmatched));
     }
+
     try {
       const langs = await fetchJson(repo.languages_url, headers);
-      Object.keys(langs).forEach(addTool);
-    } catch {}
-  }
-
-  let latestProject = null;
-  const topRepo = candidates[0];
-  if (topRepo) {
-    const stack = [];
-    const pushStack = (raw) => {
-      const mapped = normalizeTool(raw);
-      if (mapped && !stack.includes(mapped.name)) stack.push(mapped.name);
-    };
-    if (topRepo.language) pushStack(topRepo.language);
-    if (Array.isArray(topRepo.topics)) topRepo.topics.forEach(pushStack);
-    try {
-      const langs = await fetchJson(topRepo.languages_url, headers);
-      Object.keys(langs).forEach(pushStack);
+      Object.keys(langs).forEach((l) => recordTool(l, addToRepo, unmatched));
     } catch {}
 
-    latestProject = {
-      index: '03',
-      type: 'LATEST GITHUB BUILD',
-      title: formatRepoTitle(topRepo.name),
-      repoName: topRepo.name,
-      language: topRepo.language || 'Code',
-      updatedAt: topRepo.pushed_at || topRepo.updated_at,
-      description:
-        topRepo.description ||
-        'Recently pushed repository on GitHub — automatically synced into Selected Projects.',
-      stack: stack.slice(0, 6),
-      href: topRepo.html_url,
-    };
+    const pkgText = await fetchFileText(USERNAME, repo.name, 'package.json', headers);
+    extractPackageJsonDeps(pkgText).forEach((d) => recordTool(d, addToRepo, unmatched));
+
+    const reqText = await fetchFileText(USERNAME, repo.name, 'requirements.txt', headers);
+    extractRequirementsDeps(reqText).forEach((d) => recordTool(d, addToRepo, unmatched));
+
+    if (projects.length < MAX_SYNC_PROJECTS) {
+      projects.push({
+        index: String(projects.length + 1).padStart(2, '0'),
+        type: 'GITHUB BUILD',
+        title: formatRepoTitle(repo.name),
+        repoName: repo.name,
+        language: repo.language || 'Code',
+        updatedAt: repo.pushed_at || repo.updated_at,
+        description: repo.description || '',
+        stack: repoStack.slice(0, 6),
+        href: safeHttpsUrl(repo.html_url),
+        liveUrl: safeHttpsUrl(repo.homepage),
+      });
+    }
   }
+
+  writeUnmatchedSummary(unmatched);
 
   const outPath = path.resolve(process.cwd(), 'src', 'data', 'github-sync.json');
+  const nextData = {
+    projects,
+    latestProject: projects[0] || null,
+    discoveredTools,
+  };
+
+  let prevData = null;
+  if (fs.existsSync(outPath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(outPath, 'utf8'));
+      prevData = {
+        projects: parsed.projects || (parsed.latestProject ? [parsed.latestProject] : []),
+        latestProject: parsed.latestProject || null,
+        discoveredTools: parsed.discoveredTools || { '01': [], '02': [], '03': [] },
+      };
+    } catch {}
+  }
+
+  if (prevData && JSON.stringify(prevData) === JSON.stringify(nextData)) {
+    console.log('No semantic changes in GitHub sync data; keeping existing snapshot.');
+    return;
+  }
+
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   const payload = {
     syncedAt: new Date().toISOString(),
-    latestProject,
-    discoveredTools,
+    ...nextData,
   };
   fs.writeFileSync(outPath, `${JSON.stringify(payload, null, 2)}\n`);
   console.log('Synced GitHub portfolio data ->', outPath);

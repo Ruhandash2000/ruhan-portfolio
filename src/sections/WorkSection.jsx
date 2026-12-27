@@ -14,11 +14,22 @@ function formatBuildCount(count) {
   if (count === 1) return 'One build';
   if (count === 2) return 'Two builds';
   if (count === 3) return 'Three builds';
+  if (count === 4) return 'Four builds';
   return `${count} builds`;
 }
 
 export const WorkSection = memo(function WorkSection({ visibleProjects }) {
-  const countLabel = formatBuildCount(visibleProjects.length);
+  const count = visibleProjects.length;
+  const countLabel = formatBuildCount(count);
+  const totalPadded = String(count).padStart(2, '0');
+  const gridClass =
+    count === 3
+      ? 'project-grid project-grid--three'
+      : count === 4
+        ? 'project-grid project-grid--four'
+        : count === 1
+          ? 'project-grid project-grid--one'
+          : 'project-grid';
 
   return (
     <section className="work-section frame-section" id="work">
@@ -31,52 +42,61 @@ export const WorkSection = memo(function WorkSection({ visibleProjects }) {
           summary={`${countLabel} I’ve designed, engineered, and shipped from scratch.`}
         />
       </Reveal>
-      <div className={visibleProjects.length === 3 ? 'project-grid project-grid--three' : 'project-grid'}>
+      <div className={gridClass}>
         {visibleProjects.map((project, idx) => (
           <m.article
             className="project-card"
-            key={project.index}
+            key={project.href || project.title || project.index}
             initial={{ opacity: 0, y: 22 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={VIEWPORT}
-            transition={{ duration: 0.62, delay: idx * 0.1, ease: EASE }}
+            transition={{ duration: 0.62, delay: idx * 0.08, ease: EASE }}
           >
-            {project.index === '01' ? (
-              <ProjectDemoVideo />
-            ) : project.index === '02' ? (
-              <ProjectDemoVideo
-                index="02"
-                src="/videos/portfolio-demo.mp4"
-                poster="/images/portfolio-demo-poster.png"
-                posterWidth={1440}
-                posterHeight={900}
-                ariaLabel="Personal Portfolio day and night mode animated walkthrough"
-                playLabel="Play demo ▶"
-                pauseLabel="Pause demo ❚❚"
-                playAriaLabel="Play Personal Portfolio walkthrough video"
-                pauseAriaLabel="Pause Personal Portfolio walkthrough video"
-              />
+            {project.video ? (
+              project.video.isDefault ? (
+                <ProjectDemoVideo />
+              ) : (
+                <ProjectDemoVideo
+                  index={project.index}
+                  src={project.video.src}
+                  poster={project.video.poster}
+                  posterWidth={project.video.posterWidth}
+                  posterHeight={project.video.posterHeight}
+                  ariaLabel={project.video.ariaLabel}
+                  playLabel={project.video.playLabel}
+                  pauseLabel={project.video.pauseLabel}
+                  playAriaLabel={project.video.playAriaLabel}
+                  pauseAriaLabel={project.video.pauseAriaLabel}
+                />
+              )
             ) : (
               <ProjectRepoSpecimen project={project} />
             )}
             <div className="project-info">
               <div className="project-info__meta">
                 <span>{project.type}</span>
-                <span>{project.index} / 0{visibleProjects.length}</span>
+                <span>{project.index} / {totalPadded}</span>
               </div>
               <h3>{project.title}</h3>
-              <p>{project.description}</p>
+              {project.description && <p>{project.description}</p>}
               {project.note && <p className="project-note">{project.note}</p>}
               <div className="project-stack" aria-label={project.title + ' technologies'}>
                 {project.stack.map((tool, toolIdx) => (
-                  <ToolTag key={tool} tool={tool} delay={0.06 + toolIdx * 0.05} amount={0.2} />
+                  <ToolTag key={tool} tool={tool} delay={0.06 + toolIdx * 0.04} amount={0.2} />
                 ))}
               </div>
-              {project.href && (
-                <a className="project-link" href={project.href} target="_blank" rel="noreferrer">
-                  View GitHub repository <ArrowIcon diagonal />
-                </a>
-              )}
+              <div className="project-links">
+                {project.href && (
+                  <a className="project-link" href={project.href} target="_blank" rel="noreferrer">
+                    View GitHub repository <ArrowIcon diagonal />
+                  </a>
+                )}
+                {project.liveUrl && (
+                  <a className="project-link" href={project.liveUrl} target="_blank" rel="noreferrer">
+                    Live demo <ArrowIcon diagonal />
+                  </a>
+                )}
+              </div>
             </div>
           </m.article>
         ))}

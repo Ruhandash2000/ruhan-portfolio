@@ -92,6 +92,9 @@ export const projects = [
     note: 'The in-app AI help chat is currently a prototype; live model integration is next.',
     stack: ['React 19', 'TypeScript', 'TanStack Start/Router', 'Supabase', 'React Query', 'Figma'],
     href: SITE_LINKS.neoCashRepo,
+    video: {
+      isDefault: true,
+    },
   },
   {
     index: '02',
@@ -101,6 +104,17 @@ export const projects = [
       'This site — designed and coded from scratch in React 19 and custom CSS with a monochrome editorial grid, lamp-switched day/night themes, and responsive layouts.',
     stack: ['React 19', 'JavaScript', 'Vite 6', 'HTML5', 'CSS3'],
     href: SITE_LINKS.portfolioRepo,
+    video: {
+      src: '/videos/portfolio-demo.mp4',
+      poster: '/images/portfolio-demo-poster.png',
+      posterWidth: 1440,
+      posterHeight: 900,
+      ariaLabel: 'Personal Portfolio day and night mode animated walkthrough',
+      playLabel: 'Play demo ▶',
+      pauseLabel: 'Pause demo ❚❚',
+      playAriaLabel: 'Play Personal Portfolio walkthrough video',
+      pauseAriaLabel: 'Pause Personal Portfolio walkthrough video',
+    },
   },
 ];
 
