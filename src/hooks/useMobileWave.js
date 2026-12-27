@@ -136,7 +136,41 @@ export function useMobileWave() {
         { threshold: 0.2 },
       );
 
-      document.querySelectorAll(GROUP_SELECTOR).forEach((group) => observer.observe(group));
+      const observeGroup = (group) => {
+        if (!observedGroups.has(group)) {
+          observedGroups.add(group);
+          observer.observe(group);
+        }
+      };
+
+      const observedGroups = new WeakSet();
+      document.querySelectorAll(GROUP_SELECTOR).forEach(observeGroup);
+
+      const mutationRoot = document.getElementById('main') || document.body;
+      let mutationObserver = null;
+      if (typeof MutationObserver !== 'undefined' && mutationRoot) {
+        mutationObserver = new MutationObserver((mutations) => {
+          for (const mutation of mutations) {
+            for (const node of mutation.addedNodes) {
+              if (!(node instanceof Element)) continue;
+              if (node.matches(GROUP_SELECTOR)) observeGroup(node);
+              node.querySelectorAll?.(GROUP_SELECTOR).forEach(observeGroup);
+            }
+          }
+        });
+        mutationObserver.observe(mutationRoot, { childList: true, subtree: true });
+      }
+
+      return () => {
+        window.removeEventListener('scroll', onScroll);
+        document.removeEventListener('pointerdown', onPointerDown);
+        document.removeEventListener('pointermove', onPointerMove);
+        document.removeEventListener('touchmove', onTouchMove);
+        observer.disconnect();
+        if (mutationObserver) mutationObserver.disconnect();
+        timers.forEach((t) => window.clearTimeout(t));
+        groupWaveTimers.forEach((list) => list.forEach((id) => window.clearTimeout(id)));
+      };
     }
 
     return () => {
@@ -144,7 +178,6 @@ export function useMobileWave() {
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('pointermove', onPointerMove);
       document.removeEventListener('touchmove', onTouchMove);
-      if (observer) observer.disconnect();
       timers.forEach((t) => window.clearTimeout(t));
       groupWaveTimers.forEach((list) => list.forEach((id) => window.clearTimeout(id)));
     };

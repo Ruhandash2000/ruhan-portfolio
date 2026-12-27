@@ -6,8 +6,7 @@ export function LampToggle({ theme, onToggle }) {
       type="button"
       className={isDay ? 'lamp-toggle lamp-toggle--on' : 'lamp-toggle lamp-toggle--off'}
       onClick={onToggle}
-      aria-pressed={!isDay}
-      aria-label={isDay ? 'Lamp is on (Day mode). Switch to Night mode' : 'Lamp is off (Night mode). Switch to Day mode'}
+      aria-label={isDay ? 'Day mode — switch to Night mode' : 'Night mode — switch to Day mode'}
       title={isDay ? 'Turn lamp off (Night mode)' : 'Turn lamp on (Day mode)'}
     >
       <span className="lamp-toggle__icon" aria-hidden="true">

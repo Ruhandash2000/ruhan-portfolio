@@ -1,5 +1,6 @@
 /* Musical felt-piano hover/scroll keystrokes: warm C-Major Pentatonic phrasing, quantized cadence, zero jarring jumps */
 import { audioManager } from './audioManager.js';
+import { getSharedAudioContext, unlockSharedAudioContext } from './sharedAudioContext.js';
 
 /* Warm C-Major Pentatonic across 2.5 octaves (no dissonant tritones or harsh high/low jumps) */
 const HARMONIC_SCALE = [
@@ -16,25 +17,11 @@ const HARMONIC_SCALE = [
   1046.5, // C6
 ];
 
-let pianoCtx = null;
 let lastStrokeMs = 0;
 let phraseStep = 0;
 
-function getPianoContext(allowCreate = false) {
-  if (typeof window === 'undefined') return null;
-  const AudioCtx = window.AudioContext || window.webkitAudioContext;
-  if (!AudioCtx) return null;
-  if (!pianoCtx && allowCreate) {
-    pianoCtx = new AudioCtx();
-  }
-  return pianoCtx;
-}
-
 export function unlockPianoAudio() {
-  const ctx = getPianoContext(true);
-  if (ctx && ctx.state === 'suspended') {
-    ctx.resume().catch(() => {});
-  }
+  unlockSharedAudioContext();
 }
 
 /* Assign notes smoothly in ascending-then-descending phrase order based on DOM sibling position */
@@ -64,7 +51,7 @@ function getNoteForElement(el) {
 
 export function playPianoStroke(el, { minGapMs = 75, gainScale = 1 } = {}) {
   if (!el) return;
-  const ctx = getPianoContext(false);
+  const ctx = getSharedAudioContext(false);
   if (!ctx || ctx.state !== 'running') return;
 
   const nowMs = performance.now();

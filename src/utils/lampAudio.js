@@ -1,19 +1,5 @@
 /* Classic tactile wall-mounted light switch ON/OFF sound synthesizer (plays only on lamp toggle click) */
-
-let switchCtx = null;
-
-function getSwitchContext() {
-  if (typeof window === 'undefined') return null;
-  const AudioCtx = window.AudioContext || window.webkitAudioContext;
-  if (!AudioCtx) return null;
-  if (!switchCtx) {
-    switchCtx = new AudioCtx();
-  }
-  if (switchCtx.state === 'suspended') {
-    switchCtx.resume().catch(() => {});
-  }
-  return switchCtx;
-}
+import { unlockSharedAudioContext } from './sharedAudioContext.js';
 
 function createNoiseBurst(ctx, durationSec) {
   const length = Math.max(1, Math.floor(ctx.sampleRate * durationSec));
@@ -29,7 +15,7 @@ function createNoiseBurst(ctx, durationSec) {
 }
 
 export function playLampSwitchSound(nextTheme) {
-  const ctx = getSwitchContext();
+  const ctx = unlockSharedAudioContext();
   if (!ctx) return;
 
   const isTurningOn = nextTheme === 'light';

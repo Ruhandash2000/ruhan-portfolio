@@ -5,6 +5,8 @@ export function ProjectDemoVideo({
   index = '01',
   src = '/videos/neo-cash-ai-demo.mp4',
   poster = '/images/neo-cash-ai-poster.png',
+  posterWidth = 960,
+  posterHeight = 540,
   playbackRate = 1.3,
   ariaLabel = 'Neo Cash AI animated presentation walkthrough',
   playLabel = 'Play deck ▶',
@@ -16,6 +18,30 @@ export function ProjectDemoVideo({
   const videoRef = useRef(null);
   const userPausedRef = useRef(false);
   const [isPaused, setIsPaused] = useState(true);
+  const [nearViewport, setNearViewport] = useState(false);
+  const [hasStarted, setHasStarted] = useState(false);
+  const posterBase = poster ? poster.replace(/\.(png|jpe?g|webp|avif)$/i, '') : '';
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || typeof IntersectionObserver === 'undefined') {
+      setNearViewport(true);
+      return undefined;
+    }
+
+    const preloadObserver = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setNearViewport(true);
+          preloadObserver.disconnect();
+        }
+      },
+      { rootMargin: '400px 0px' },
+    );
+
+    preloadObserver.observe(container);
+    return () => preloadObserver.disconnect();
+  }, []);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -85,21 +111,37 @@ export function ProjectDemoVideo({
   return (
     <div ref={containerRef} className="project-art project-art--video">
       <span className="project-art__index" aria-hidden="true">{index}</span>
+      {!hasStarted && poster && (
+        <picture className="project-video-poster">
+          <source srcSet={`${posterBase}.avif`} type="image/avif" />
+          <source srcSet={`${posterBase}.webp`} type="image/webp" />
+          <img
+            src={poster}
+            alt=""
+            width={posterWidth}
+            height={posterHeight}
+            loading="lazy"
+            decoding="async"
+          />
+        </picture>
+      )}
       <video
         ref={videoRef}
         className="project-video"
         src={src}
-        poster={poster}
+        width={posterWidth}
+        height={posterHeight}
         loop
         muted
         playsInline
-        preload="metadata"
+        preload={nearViewport ? 'metadata' : 'none'}
         onLoadedMetadata={(e) => {
           e.currentTarget.defaultPlaybackRate = playbackRate;
           e.currentTarget.playbackRate = playbackRate;
         }}
         onPlay={(e) => {
           e.currentTarget.playbackRate = playbackRate;
+          setHasStarted(true);
           setIsPaused(false);
         }}
         onPause={() => setIsPaused(true)}
@@ -109,7 +151,6 @@ export function ProjectDemoVideo({
         type="button"
         className="project-art__control"
         onClick={togglePlayback}
-        aria-pressed={isPaused}
         aria-label={isPaused ? playAriaLabel : pauseAriaLabel}
       >
         {isPaused ? playLabel : pauseLabel}

@@ -128,7 +128,7 @@ async function main() {
     };
   }
 
-  const outPath = path.resolve(process.cwd(), 'public', 'data', 'github-sync.json');
+  const outPath = path.resolve(process.cwd(), 'src', 'data', 'github-sync.json');
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   const payload = {
     syncedAt: new Date().toISOString(),

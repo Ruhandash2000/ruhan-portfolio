@@ -1,4 +1,4 @@
-/* Minimal floating audio control: Music ON/OFF, sound-wave indicator, track status, and 20% default volume slider */
+/* Minimal floating audio control: Music ON/OFF, sound-wave indicator, track status, and keyboard/touch accessible 20% volume slider */
 import { useEffect, useState } from 'react';
 import { audioManager } from '../utils/audioManager.js';
 
@@ -9,6 +9,7 @@ export function AudioControl() {
   useEffect(() => audioManager.subscribe(setAudio), []);
 
   const isActive = audio.playing && !audio.muted;
+  const volPercent = audio.muted ? 0 : Math.round(audio.volume * 100);
 
   return (
     <div
@@ -21,7 +22,7 @@ export function AudioControl() {
         className="audio-dock__toggle"
         onClick={() => audioManager.togglePlay()}
         aria-pressed={isActive}
-        aria-label={isActive ? 'Mute portfolio music' : 'Play portfolio music'}
+        aria-label={isActive ? `${audio.label} — mute portfolio music` : `${audio.label} — play portfolio music`}
       >
         <span className="audio-wave" aria-hidden="true">
           <i />
@@ -34,17 +35,28 @@ export function AudioControl() {
         </span>
       </button>
 
-      <div className="audio-dock__slider-wrap">
+      <button
+        type="button"
+        className="audio-dock__vol-btn"
+        aria-expanded={expanded}
+        aria-controls="audio-dock-volume"
+        aria-label={expanded ? 'Hide volume control' : 'Adjust music volume'}
+        onClick={() => setExpanded((open) => !open)}
+      >
+        <span className="audio-dock__vol-pct">{volPercent}%</span>
+      </button>
+
+      <div id="audio-dock-volume" className="audio-dock__slider-wrap">
         <input
           type="range"
           min="0"
           max="100"
-          value={audio.muted ? 0 : Math.round(audio.volume * 100)}
+          value={volPercent}
           onChange={(e) => audioManager.setVolume(Number(e.target.value) / 100)}
           aria-label="Music volume"
           className="audio-dock__slider"
         />
-        <span className="audio-dock__vol">{audio.muted ? '0%' : `${Math.round(audio.volume * 100)}%`}</span>
+        <span className="audio-dock__vol" aria-hidden="true">{volPercent}%</span>
       </div>
     </div>
   );

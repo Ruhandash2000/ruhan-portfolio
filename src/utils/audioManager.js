@@ -11,19 +11,19 @@ export const TRACK_POOL = [
     loopEnd: 58.65,
   },
   {
-    src: '/Music/Kevin%20MacLeod%20-%20Electrodoodle.mp3',
+    src: '/Music/Kevin%20MacLeod%20-%20Electrodoodle.m4a',
     label: 'Kevin MacLeod - Electrodoodle',
     loopStart: 0,
     loopEnd: 165.65,
   },
   {
-    src: '/Music/Kevin%20MacLeod%20-%20Half%20Mystery.mp3',
+    src: '/Music/Kevin%20MacLeod%20-%20Half%20Mystery.m4a',
     label: 'Kevin MacLeod - Half Mystery',
     loopStart: 0,
     loopEnd: 427.7,
   },
   {
-    src: '/Music/Kevin%20MacLeod%20-%20Galactic%20Rap.mp3',
+    src: '/Music/Kevin%20MacLeod%20-%20Galactic%20Rap.m4a',
     label: 'Kevin MacLeod - Galactic Rap',
     loopStart: 0,
     loopEnd: 134.0,
@@ -97,6 +97,7 @@ function createAudioManager() {
 
   let activeAudio = null;
   let activeTrack = null;
+  let hasUserGesture = false;
   let fadeRaf = 0;
   let duckRaf = 0;
   let duckTimer = 0;
@@ -131,8 +132,9 @@ function createAudioManager() {
 
   const getOrCreateAudio = (track) => {
     if (trackCache.has(track.src)) return trackCache.get(track.src);
-    const el = new Audio(track.src);
-    el.preload = 'auto';
+    const el = new Audio();
+    el.preload = 'none';
+    el.src = track.src;
     el.loop = true;
     el.volume = 0;
 
@@ -236,7 +238,7 @@ function createAudioManager() {
     const track = pickNonRepeatingTrack(phase);
     state = { ...state, phase, label: track.label };
 
-    if (!state.enabled || state.muted) {
+    if (!hasUserGesture || !state.enabled || state.muted) {
       if (fadeRaf) window.cancelAnimationFrame(fadeRaf);
       pauseAllExcept(null);
       activeAudio = null;
@@ -247,6 +249,7 @@ function createAudioManager() {
     }
 
     const nextEl = getOrCreateAudio(track);
+    nextEl.preload = 'auto';
 
     /* Same track is already playing cleanly: ensure no others are playing */
     if (activeAudio === nextEl && !nextEl.paused) {
@@ -324,12 +327,14 @@ function createAudioManager() {
   };
 
   const unlockAndPlay = () => {
+    hasUserGesture = true;
     if (!state.enabled || state.muted) return;
     if (activeAudio && !activeAudio.paused) return;
     playPhase(state.phase);
   };
 
   const togglePlay = () => {
+    hasUserGesture = true;
     if (!state.enabled || state.muted || !state.playing) {
       state = { ...state, enabled: true, muted: false };
       savePrefs({ enabled: state.enabled, muted: state.muted, volume: state.volume });
@@ -352,6 +357,7 @@ function createAudioManager() {
 
   const setVolume = (vol) => {
     const nextVol = Math.min(1, Math.max(0, Number(vol)));
+    if (nextVol > 0) hasUserGesture = true;
     state = { ...state, volume: nextVol, muted: nextVol === 0, enabled: true };
     savePrefs({ enabled: state.enabled, muted: state.muted, volume: state.volume });
     if (activeAudio && !activeAudio.paused) {

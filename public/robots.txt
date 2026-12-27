@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://ruhan-portfolio.sp2khb.workers.dev/sitemap.xml

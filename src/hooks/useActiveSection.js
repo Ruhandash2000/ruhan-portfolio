@@ -1,36 +1,61 @@
-/* Tracks which page section is in view so the navbar underlines the active link */
+/* Tracks which page section is in view via IntersectionObserver (zero scroll-time layout reads) */
 import { useEffect, useState } from 'react';
 
 export function useActiveSection(sectionIds) {
   const [activeSection, setActiveSection] = useState('');
 
   useEffect(() => {
-    const updateActive = () => {
-      if (window.scrollY < 180) {
-        setActiveSection('');
-        return;
-      }
-      if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 40) {
-        setActiveSection(sectionIds[sectionIds.length - 1] || '');
-        return;
-      }
-      const triggerY = window.scrollY + window.innerHeight * 0.34;
-      let current = '';
-      for (const id of sectionIds) {
-        const el = document.getElementById(id);
-        if (el && el.offsetTop <= triggerY) {
-          current = id;
-        }
-      }
-      setActiveSection(current);
-    };
+    if (typeof IntersectionObserver === 'undefined') return undefined;
 
-    updateActive();
-    window.addEventListener('scroll', updateActive, { passive: true });
-    window.addEventListener('resize', updateActive);
+    const visibleRatios = new Map();
+    const heroEl = document.getElementById('home');
+
+    const sectionObserver = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            visibleRatios.set(entry.target.id, entry.intersectionRatio);
+          } else {
+            visibleRatios.delete(entry.target.id);
+          }
+        });
+
+        let bestId = '';
+        let bestRatio = -1;
+        for (const id of sectionIds) {
+          const ratio = visibleRatios.get(id);
+          if (ratio !== undefined && ratio >= bestRatio) {
+            bestRatio = ratio;
+            bestId = id;
+          }
+        }
+        if (bestId) {
+          setActiveSection(bestId);
+        }
+      },
+      { rootMargin: '-34% 0px -56% 0px', threshold: [0, 0.25, 0.5, 0.75, 1] },
+    );
+
+    const heroObserver = heroEl
+      ? new IntersectionObserver(
+          (entries) => {
+            if (entries[0]?.isIntersecting) {
+              setActiveSection('');
+            }
+          },
+          { threshold: 0.55 },
+        )
+      : null;
+
+    sectionIds.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) sectionObserver.observe(el);
+    });
+    if (heroEl && heroObserver) heroObserver.observe(heroEl);
+
     return () => {
-      window.removeEventListener('scroll', updateActive);
-      window.removeEventListener('resize', updateActive);
+      sectionObserver.disconnect();
+      if (heroObserver) heroObserver.disconnect();
     };
   }, [sectionIds]);
 

@@ -1,9 +1,11 @@
 /* 01. Theme tokens (Day & Night), typography, base reset, and View Transitions */
+@import './fonts.css';
+
 :root {
-  --font-sans: 'Inter', 'Helvetica Neue', Arial, sans-serif;
-  --font-display: 'Instrument Serif', Georgia, serif;
-  --serif: 'Instrument Serif', Georgia, serif;
-  --mono: 'Inter', 'Helvetica Neue', Arial, sans-serif;
+  --font-sans: 'Inter', 'Inter Fallback', 'Helvetica Neue', Arial, sans-serif;
+  --font-display: 'Instrument Serif', 'Instrument Serif Fallback', Georgia, serif;
+  --serif: 'Instrument Serif', 'Instrument Serif Fallback', Georgia, serif;
+  --mono: 'Inter', 'Inter Fallback', 'Helvetica Neue', Arial, sans-serif;
 
   /* Strict 1.25 (Major Third) type scale anchored at 1rem = 16px */
   --text-sm: 0.8rem;
@@ -18,6 +20,14 @@
   --text-6xl: 5.96rem;
   --text-7xl: 7.451rem;
 
+  /* Unified spacing tokens */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+
   font-family: var(--font-sans);
   color: #171816;
   background: #f4f4f0;
@@ -29,7 +39,7 @@
   --ink: #171816;
   --dot-color: rgba(23, 24, 22, 0.04);
   --muted: #575852;
-  --muted-light: #767770;
+  --muted-light: #6b6c66;
   --line: rgba(23, 24, 22, 0.16);
   --line-dark: rgba(23, 24, 22, 0.34);
   --accent: #171816;
@@ -37,7 +47,7 @@
   --status-ring: rgba(23, 24, 22, 0.16);
   --selection-bg: #171816;
   --selection-ink: #f4f4f0;
-  --header-bg: rgba(244, 244, 240, 0.78);
+  --header-bg: rgba(244, 244, 240, 0.96);
   --chip-bg: rgba(255, 255, 255, 0.42);
   --row-hover: rgba(255, 255, 255, 0.5);
   --backdrop: rgba(23, 24, 22, 0.28);
@@ -61,7 +71,7 @@
   --ink: #f2f2ec;
   --dot-color: rgba(242, 242, 236, 0.04);
   --muted: #a6a79f;
-  --muted-light: #7d7f77;
+  --muted-light: #8b8d84;
   --line: rgba(242, 242, 236, 0.14);
   --line-dark: rgba(242, 242, 236, 0.28);
   --accent: #f2f2ec;
@@ -69,7 +79,7 @@
   --status-ring: rgba(242, 242, 236, 0.16);
   --selection-bg: #f2f2ec;
   --selection-ink: #111210;
-  --header-bg: rgba(17, 18, 16, 0.78);
+  --header-bg: rgba(17, 18, 16, 0.95);
   --chip-bg: rgba(255, 255, 255, 0.045);
   --row-hover: rgba(255, 255, 255, 0.045);
   --backdrop: rgba(0, 0, 0, 0.64);
@@ -86,10 +96,22 @@
 
 * { box-sizing: border-box; }
 html {
-  scroll-behavior: smooth;
   background: var(--paper);
   scrollbar-width: thin;
   scrollbar-color: var(--line-dark) transparent;
+}
+:root[data-tab-hidden='true'] *,
+:root[data-tab-hidden='true'] *::before,
+:root[data-tab-hidden='true'] *::after {
+  animation-play-state: paused !important;
+}
+.is-offscreen,
+.is-offscreen::before,
+.is-offscreen::after,
+.is-offscreen *,
+.is-offscreen *::before,
+.is-offscreen *::after {
+  animation-play-state: paused !important;
 }
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
