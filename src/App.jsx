@@ -243,7 +243,7 @@ function App() {
               >
                 <motion.img
                   className="portrait-photo"
-                  src={theme === 'dark' ? '/images/hero-portrait-dark.png' : '/images/hero-portrait.jpg'}
+                  src={theme === 'dark' ? '/images/hero-portrait-dark.png' : '/images/hero-portrait.png'}
                   alt="Monochrome portrait of Ruhan"
                   fetchPriority="high"
                   initial={{ scale: 0.96, y: 18 }}
@@ -408,7 +408,7 @@ function App() {
                     <ProjectDemoVideo
                       index="02"
                       src="/videos/portfolio-demo.mp4"
-                      poster={undefined}
+                      poster="/images/portfolio-demo-poster.png"
                       ariaLabel="Personal Portfolio day and night mode animated walkthrough"
                       playLabel="Play demo ▶"
                       pauseLabel="Pause demo ❚❚"
@@ -549,7 +549,7 @@ function App() {
               viewport={VIEWPORT}
               transition={{ duration: 0.62, delay: 0.14, ease: EASE }}
             >
-              <span><i className="status-dot" aria-hidden="true" /> Open to work</span>
+              <span><i className="status-dot status-dot--available" aria-hidden="true" /> Available for work</span>
             </motion.div>
           </section>
         </main>

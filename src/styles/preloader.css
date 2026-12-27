@@ -265,7 +265,7 @@
   align-items: center;
   justify-content: space-between;
   color: var(--muted);
-  font: 11px var(--mono);
+  font: 500 11px var(--font-sans);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -359,6 +359,6 @@ button:focus-visible {
 }
 
 .site-shell { width: min(100%, 1600px); margin: 0 auto; padding: 0 24px; }
-.skip-link { position: absolute; z-index: 100; top: -64px; left: 24px; padding: 12px 16px; color: var(--paper); background: var(--ink); font: 12px var(--mono); text-transform: uppercase; }
+.skip-link { position: absolute; z-index: 100; top: -64px; left: 24px; padding: 12px 16px; color: var(--paper); background: var(--ink); font: 500 12px var(--font-sans); text-transform: uppercase; }
 .skip-link:focus { top: 12px; }
 

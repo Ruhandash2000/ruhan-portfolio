@@ -21,7 +21,7 @@ Read `PROJECT_MEMORY.md` and `PORTFOLIO_PLAN.md` before changing this project. T
 - Tablet should use the desktop multi-column layout and desktop hero sizing; phone keeps its separate layout.
 - The current implementation is a React 19 + Vite app. Keep the existing section map and refine it rather than replacing it without reason.
 - Keep Google Cloud and Cloudflare out of the public skill list, even though the user mentioned them as tools they have touched.
-- Do not publish or deploy the site unless the user explicitly asks.
+- Always ask the user for explicit approval before deploying to Cloudflare or pushing to GitHub. Never deploy or run `git push` directly without asking first; let the user preview changes on localhost first.
 
 ## Before completing the portfolio
 

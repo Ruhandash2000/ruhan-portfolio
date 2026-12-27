@@ -1,6 +1,24 @@
 /* 01. Theme tokens (Day & Night), typography, base reset, and View Transitions */
 :root {
-  font-family: 'Space Grotesk', 'Helvetica Neue', Arial, sans-serif;
+  --font-sans: 'Inter', 'Helvetica Neue', Arial, sans-serif;
+  --font-display: 'Instrument Serif', Georgia, serif;
+  --serif: 'Instrument Serif', Georgia, serif;
+  --mono: 'Inter', 'Helvetica Neue', Arial, sans-serif;
+
+  /* Strict 1.25 (Major Third) type scale anchored at 1rem = 16px */
+  --text-sm: 0.8rem;
+  --text-base: 1rem;
+  --text-md: 1.25rem;
+  --text-lg: 1.563rem;
+  --text-xl: 1.953rem;
+  --text-2xl: 2.441rem;
+  --text-3xl: 3.052rem;
+  --text-4xl: 3.815rem;
+  --text-5xl: 4.768rem;
+  --text-6xl: 5.96rem;
+  --text-7xl: 7.451rem;
+
+  font-family: var(--font-sans);
   color: #171816;
   background: #f4f4f0;
   color-scheme: light;
@@ -9,16 +27,17 @@
   --paper: #f4f4f0;
   --surface: #ebebe6;
   --ink: #171816;
+  --dot-color: rgba(23, 24, 22, 0.04);
   --muted: #575852;
   --muted-light: #767770;
   --line: rgba(23, 24, 22, 0.16);
   --line-dark: rgba(23, 24, 22, 0.34);
-  --accent: #d4ff4e;
-  --accent-ink: #667e1d;
-  --status-ring: rgba(102, 126, 29, 0.16);
-  --selection-bg: #d4ff4e;
-  --selection-ink: #171816;
-  --header-bg: rgba(244, 244, 240, 0.94);
+  --accent: #171816;
+  --accent-ink: #171816;
+  --status-ring: rgba(23, 24, 22, 0.16);
+  --selection-bg: #171816;
+  --selection-ink: #f4f4f0;
+  --header-bg: rgba(244, 244, 240, 0.78);
   --chip-bg: rgba(255, 255, 255, 0.42);
   --row-hover: rgba(255, 255, 255, 0.5);
   --backdrop: rgba(23, 24, 22, 0.28);
@@ -29,10 +48,8 @@
   --ripple-color: rgba(23, 24, 22, 0.16);
   --dip-bg: #171816;
   --dip-border: transparent;
-  --dip-cell-active-bg: #d4ff4e;
-  --dip-cell-active-ink: #171816;
-  --serif: 'Instrument Serif', Georgia, serif;
-  --mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace;
+  --dip-cell-active-bg: #171816;
+  --dip-cell-active-ink: #f4f4f0;
 }
 
 :root[data-theme='dark'] {
@@ -42,6 +59,7 @@
   --paper: #111210;
   --surface: #181a17;
   --ink: #f2f2ec;
+  --dot-color: rgba(242, 242, 236, 0.04);
   --muted: #a6a79f;
   --muted-light: #7d7f77;
   --line: rgba(242, 242, 236, 0.14);
@@ -51,7 +69,7 @@
   --status-ring: rgba(242, 242, 236, 0.16);
   --selection-bg: #f2f2ec;
   --selection-ink: #111210;
-  --header-bg: rgba(17, 18, 16, 0.92);
+  --header-bg: rgba(17, 18, 16, 0.78);
   --chip-bg: rgba(255, 255, 255, 0.045);
   --row-hover: rgba(255, 255, 255, 0.045);
   --backdrop: rgba(0, 0, 0, 0.64);
@@ -82,9 +100,24 @@ html.lenis, html.lenis body { height: auto; scroll-behavior: auto; }
 body {
   margin: 0;
   min-width: 320px;
-  background: var(--paper);
+  background-color: var(--paper);
+  background-image: radial-gradient(circle, var(--dot-color) 1px, transparent 1px);
+  background-size: 24px 24px;
   color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: 1.6;
   transition: background-color 260ms ease, color 260ms ease;
+}
+
+h1, h2 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: -0.035em;
+}
+
+h3, h4 {
+  font-family: var(--font-sans);
 }
 
 /* Native View Transitions API: circular lamp light wave */
