@@ -1,5 +1,7 @@
-/* Preloader felt-piano audio engine using the shared AudioContext (never closes it on unmount) */
+/* Preloader felt-piano + procedural water-vortex suction sound on the shared master bus */
 import {
+  getCachedNoiseBuffer,
+  getSharedMasterBus,
   getToolNoteFreq,
   getUiVolumeScale,
   isUiAudioAllowed,
@@ -9,58 +11,136 @@ import { getSharedAudioContext, unlockSharedAudioContext } from './sharedAudioCo
 
 const MIN_BEAT_HZ = 1.2;
 const MAX_BEAT_HZ = 3.0;
+const SUCTION_UPDATE_MIN_MS = 34; // <= 30 updates per second
 
 export function createPreloaderAudio() {
-  let masterGain = null;
-  let compressor = null;
   let activeHold = null;
+  let activeSuction = null;
   let lastHoverMs = 0;
+  let lastSuctionUpdateMs = 0;
   let disposed = false;
 
-  const ensureGraph = (allowCreate = false) => {
+  const getRunningCtx = () => {
     if (disposed || !isUiAudioAllowed()) return null;
-    const ctx = getSharedAudioContext(allowCreate);
-    if (!ctx) return null;
-    if (!masterGain || masterGain.context !== ctx) {
-      compressor = ctx.createDynamicsCompressor();
-      compressor.threshold.setValueAtTime(-16, ctx.currentTime);
-      compressor.knee.setValueAtTime(12, ctx.currentTime);
-      compressor.ratio.setValueAtTime(6, ctx.currentTime);
-      compressor.attack.setValueAtTime(0.004, ctx.currentTime);
-      compressor.release.setValueAtTime(0.15, ctx.currentTime);
-
-      masterGain = ctx.createGain();
-      masterGain.gain.setValueAtTime(0.95, ctx.currentTime);
-      masterGain.connect(compressor);
-      compressor.connect(ctx.destination);
-    }
+    const ctx = getSharedAudioContext(false);
+    if (!ctx || ctx.state !== 'running') return null;
     return ctx;
   };
 
   /* Unlock audio on valid user gesture only (never creates context while muted/disabled) */
   const unlock = () => {
     if (disposed || !isUiAudioAllowed()) return false;
-    const ctx = ensureGraph(true);
+    const ctx = getSharedAudioContext(true);
     if (!ctx) return false;
     unlockSharedAudioContext();
     return ctx.state === 'running';
   };
 
-  /* Soft hover note on loader icons (silent before first gesture or when muted/disabled) */
   const playHover = (toolName) => {
     if (disposed || !isUiAudioAllowed()) return;
     const nowMs = performance.now();
     if (nowMs - lastHoverMs < 75) return;
     lastHoverMs = nowMs;
-    const ctx = ensureGraph(false);
-    if (!ctx || ctx.state !== 'running') return;
+    const ctx = getRunningCtx();
+    if (!ctx) return;
     playFeltPianoNote({
       freq: getToolNoteFreq(toolName),
-      level: 0.055,
+      level: 0.06,
       brightness: 0.95,
       duration: 0.42,
-      destination: masterGain,
+      destination: getSharedMasterBus(ctx),
     });
+  };
+
+  const stopSuction = (fadeMs = 120) => {
+    if (!activeSuction) return;
+    const s = activeSuction;
+    activeSuction = null;
+    const ctx = getSharedAudioContext(false);
+    const fadeSec = Math.max(0.02, fadeMs / 1000);
+    if (ctx) {
+      try {
+        const now = ctx.currentTime;
+        s.gain.gain.cancelScheduledValues(now);
+        s.gain.gain.setValueAtTime(Math.max(0.0001, s.gain.gain.value), now);
+        s.gain.gain.exponentialRampToValueAtTime(0.0001, now + fadeSec);
+        s.source.stop(now + fadeSec + 0.02);
+      } catch {}
+    }
+    window.setTimeout(() => {
+      try {
+        s.source.disconnect();
+        s.filter.disconnect();
+        s.gain.disconnect();
+      } catch {}
+    }, fadeMs + 60);
+  };
+
+  /* Start looped bandpass noise through the shared master bus (creates 0 nodes when muted or locked) */
+  const startSuction = (mode = 'idle') => {
+    if (disposed || !isUiAudioAllowed()) return;
+    const ctx = getRunningCtx();
+    if (!ctx) return;
+
+    stopSuction(60);
+
+    const volScale = getUiVolumeScale();
+    if (volScale <= 0) return;
+
+    const bus = getSharedMasterBus(ctx);
+    const buffer = getCachedNoiseBuffer(ctx);
+    if (!bus || !buffer) return;
+
+    const now = ctx.currentTime;
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.setValueAtTime(2.6, now);
+    filter.frequency.setValueAtTime(220, now);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(bus);
+    source.start(now);
+
+    if (mode === 'idle') {
+      const peak = Math.min(0.11, 0.08 * Math.min(1.5, volScale * 2.2));
+      gain.gain.exponentialRampToValueAtTime(peak, now + 0.32);
+      filter.frequency.exponentialRampToValueAtTime(720, now + 0.34);
+    } else {
+      const base = Math.min(0.04, 0.02 * Math.min(1.5, volScale * 2.2));
+      gain.gain.exponentialRampToValueAtTime(Math.max(0.0005, base), now + 0.08);
+    }
+
+    activeSuction = { source, filter, gain, mode };
+    lastSuctionUpdateMs = performance.now();
+  };
+
+  /* Update suction filter sweep & gain from suction power (throttled <= 30 Hz) */
+  const setSuctionPower = (power) => {
+    if (!activeSuction || !isUiAudioAllowed()) return;
+    const nowMs = performance.now();
+    if (nowMs - lastSuctionUpdateMs < SUCTION_UPDATE_MIN_MS) return;
+    lastSuctionUpdateMs = nowMs;
+
+    const ctx = getRunningCtx();
+    if (!ctx) return;
+    const p = Math.min(1, Math.max(0, power));
+    const volScale = getUiVolumeScale();
+    const targetFreq = 220 + p * 580;
+    const targetGain = Math.max(0.0005, Math.min(0.12, (0.015 + p * 0.085) * Math.min(1.5, volScale * 2.2)));
+
+    try {
+      const now = ctx.currentTime;
+      activeSuction.filter.frequency.setTargetAtTime(targetFreq, now, 0.04);
+      activeSuction.gain.gain.setTargetAtTime(targetGain, now, 0.04);
+    } catch {}
   };
 
   const getBeatRateHz = (holdSec, urgency = null) => {
@@ -93,7 +173,7 @@ export function createPreloaderAudio() {
     stopHold(80);
     const freq = getToolNoteFreq(toolName);
     const baseFreq = theme === 'dark' ? freq * 0.94387 : freq;
-    const ctx = ensureGraph(false);
+    const ctx = getRunningCtx();
     const nowPerf = performance.now();
 
     const holdState = {
@@ -109,26 +189,26 @@ export function createPreloaderAudio() {
     activeHold = holdState;
 
     const scheduleAhead = () => {
-      if (activeHold !== holdState) return;
-      if (!isUiAudioAllowed()) return;
-      const audio = ensureGraph(false);
-      if (!audio || audio.state !== 'running') return;
+      if (activeHold !== holdState || !isUiAudioAllowed()) return;
+      const audio = getRunningCtx();
+      if (!audio) return;
 
+      const bus = getSharedMasterBus(audio);
       const now = audio.currentTime;
       const horizon = now + 0.25;
       while (holdState.nextBeatAudioTime <= horizon) {
         const beatTime = Math.max(now, holdState.nextBeatAudioTime);
         const holdSec = Math.max(0, beatTime - holdState.startAudioTime);
         const progress = Math.min(1, holdSec / 2.2);
-        const level = 0.08 + progress * 0.1;
+        const level = 0.1 + progress * 0.11;
         const noteMult = holdState.beatCount % 4 === 2 ? 1.5 : 1;
         const env = playFeltPianoNote({
           freq: holdState.baseFreq * noteMult,
           when: beatTime,
           level,
-          brightness: 0.9 + progress * 0.3,
-          duration: 0.48,
-          destination: masterGain,
+          brightness: 0.95 + progress * 0.3,
+          duration: 0.46,
+          destination: bus,
         });
         if (env) {
           holdState.activeEnvs.push(env);
@@ -140,13 +220,10 @@ export function createPreloaderAudio() {
       }
     };
 
-    if (ctx && ctx.state === 'running' && isUiAudioAllowed()) {
-      scheduleAhead();
-    }
+    if (ctx) scheduleAhead();
     holdState.lookaheadTimer = window.setInterval(scheduleAhead, 60);
   };
 
-  /* Blink phase synced to ctx.currentTime when running & unmuted, otherwise performance.now() */
   const getHoldPulse = (nowPerf, urgency = null) => {
     if (!activeHold) return { active: false, pulse: 0, rateHz: MIN_BEAT_HZ };
     const ctx = getSharedAudioContext(false);
@@ -164,24 +241,27 @@ export function createPreloaderAudio() {
 
   const releaseCatch = () => {
     stopHold(120);
+    stopSuction(120);
   };
 
   const playBlast = (theme) => {
     stopHold(120);
+    stopSuction(120);
     if (!isUiAudioAllowed() || getUiVolumeScale() <= 0) return;
-    const ctx = ensureGraph(false);
-    if (!ctx || ctx.state !== 'running') return;
+    const ctx = getRunningCtx();
+    if (!ctx) return;
 
+    const bus = getSharedMasterBus(ctx);
     const now = ctx.currentTime;
     const notes = theme === 'dark' ? [261.63, 329.63, 392.0, 523.25] : [261.63, 392.0, 523.25, 659.25];
     notes.forEach((freq, idx) => {
       playFeltPianoNote({
         freq,
         when: now + idx * 0.025,
-        level: 0.11,
+        level: 0.13,
         brightness: 1.05,
         duration: 0.52,
-        destination: masterGain,
+        destination: bus,
       });
     });
   };
@@ -189,20 +269,16 @@ export function createPreloaderAudio() {
   const destroy = () => {
     disposed = true;
     stopHold(60);
-    if (masterGain) {
-      try {
-        masterGain.disconnect();
-        compressor?.disconnect();
-      } catch {}
-      masterGain = null;
-      compressor = null;
-    }
+    stopSuction(60);
     // Never close the shared AudioContext
   };
 
   return {
     unlock,
     playHover,
+    startSuction,
+    setSuctionPower,
+    stopSuction,
     startCatch,
     getHoldPulse,
     releaseCatch,

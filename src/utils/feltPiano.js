@@ -1,8 +1,7 @@
-/* Shared felt-piano voice and C-major pentatonic note map for loader & home UI */
+/* Shared felt-piano voice, C-major pentatonic map, master compressor bus, and cached noise buffer */
 import { audioManager } from './audioManager.js';
 import { getSharedAudioContext } from './sharedAudioContext.js';
 
-/* C-major pentatonic across C4..C6 */
 export const PENTATONIC_NOTES = [
   261.63, // C4
   293.66, // D4
@@ -30,6 +29,9 @@ const TOOL_NOTE_MAP = Object.fromEntries(
   ORDERED_TOOLS.map((name, idx) => [name, PENTATONIC_NOTES[idx % PENTATONIC_NOTES.length]]),
 );
 
+const masterBusByCtx = new WeakMap();
+const noiseBufferByCtx = new WeakMap();
+
 export function getToolNoteFreq(toolName, fallbackIndex = 0) {
   if (toolName && TOOL_NOTE_MAP[toolName]) return TOOL_NOTE_MAP[toolName];
   if (toolName) {
@@ -54,7 +56,52 @@ export function getUiVolumeScale() {
   return Math.min(1, Math.max(0, vol));
 }
 
-/* Single warm felt-piano voice. Returns null (zero oscillators created) when muted, disabled, or locked. */
+/* Shared master bus with DynamicsCompressorNode (created lazily only when audio is allowed & running) */
+export function getSharedMasterBus(ctx) {
+  if (!ctx) return null;
+  if (masterBusByCtx.has(ctx)) return masterBusByCtx.get(ctx);
+
+  const busGain = ctx.createGain();
+  busGain.gain.setValueAtTime(0.88, ctx.currentTime);
+
+  const compressor = ctx.createDynamicsCompressor();
+  compressor.threshold.setValueAtTime(-14, ctx.currentTime);
+  compressor.knee.setValueAtTime(10, ctx.currentTime);
+  compressor.ratio.setValueAtTime(8, ctx.currentTime);
+  compressor.attack.setValueAtTime(0.003, ctx.currentTime);
+  compressor.release.setValueAtTime(0.12, ctx.currentTime);
+
+  busGain.connect(compressor);
+  compressor.connect(ctx.destination);
+
+  masterBusByCtx.set(ctx, busGain);
+  return busGain;
+}
+
+/* Single cached 2-second smooth pink-ish noise buffer per AudioContext */
+export function getCachedNoiseBuffer(ctx) {
+  if (!ctx) return null;
+  if (noiseBufferByCtx.has(ctx)) return noiseBufferByCtx.get(ctx);
+
+  const sampleRate = ctx.sampleRate || 44100;
+  const length = sampleRate * 2;
+  const buffer = ctx.createBuffer(1, length, sampleRate);
+  const data = buffer.getChannelData(0);
+  let b0 = 0;
+  let b1 = 0;
+  let b2 = 0;
+  for (let i = 0; i < length; i += 1) {
+    const white = Math.random() * 2 - 1;
+    b0 = 0.997 * b0 + white * 0.029;
+    b1 = 0.985 * b1 + white * 0.032;
+    b2 = 0.95 * b2 + white * 0.048;
+    data[i] = Math.max(-0.95, Math.min(0.95, (b0 + b1 + b2 + white * 0.18) * 1.4));
+  }
+  noiseBufferByCtx.set(ctx, buffer);
+  return buffer;
+}
+
+/* Single warm felt-piano voice. Returns null (zero nodes created) when muted, disabled, or locked. */
 export function playFeltPianoNote({
   freq,
   when,
@@ -69,9 +116,9 @@ export function playFeltPianoNote({
   if (!ctx || ctx.state !== 'running') return null;
 
   const volScale = getUiVolumeScale();
-  const safeLevel = Math.min(0.26, Math.max(0.001, level * Math.min(1.6, volScale * 2.5)));
+  const safeLevel = Math.min(0.24, Math.max(0.001, level * Math.min(1.5, volScale * 2.4)));
   const startAt = typeof when === 'number' ? Math.max(ctx.currentTime, when) : ctx.currentTime;
-  const out = destination || ctx.destination;
+  const out = destination || getSharedMasterBus(ctx);
 
   const filter = ctx.createBiquadFilter();
   filter.type = 'lowpass';
@@ -119,4 +166,53 @@ export function playFeltPianoNote({
   }, cleanupMs);
 
   return env;
+}
+
+/* Render worst-case simultaneous peak suction + felt-piano chord in OfflineAudioContext */
+export async function renderOfflineMixPeak() {
+  const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!OfflineCtx) return 0;
+  const ctx = new OfflineCtx(1, 44100, 44100);
+  const bus = getSharedMasterBus(ctx);
+
+  // Peak suction whoosh
+  const noiseSrc = ctx.createBufferSource();
+  noiseSrc.buffer = getCachedNoiseBuffer(ctx);
+  noiseSrc.loop = true;
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(680, 0);
+  bp.Q.setValueAtTime(2.6, 0);
+  const sGain = ctx.createGain();
+  sGain.gain.setValueAtTime(0.14, 0);
+  noiseSrc.connect(bp);
+  bp.connect(sGain);
+  sGain.connect(bus);
+  noiseSrc.start(0);
+  noiseSrc.stop(1);
+
+  // Simultaneous felt-piano blast chord
+  [261.63, 392.0, 523.25, 659.25].forEach((freq, idx) => {
+    const startAt = idx * 0.02;
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, startAt);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, startAt);
+    g.gain.linearRampToValueAtTime(0.22, startAt + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.55);
+    osc.connect(g);
+    g.connect(bus);
+    osc.start(startAt);
+    osc.stop(startAt + 0.6);
+  });
+
+  const rendered = await ctx.startRendering();
+  const samples = rendered.getChannelData(0);
+  let maxAbs = 0;
+  for (let i = 0; i < samples.length; i += 1) {
+    const v = Math.abs(samples[i]);
+    if (v > maxAbs) maxAbs = v;
+  }
+  return maxAbs;
 }

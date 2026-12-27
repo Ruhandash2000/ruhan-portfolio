@@ -1,13 +1,56 @@
 import { useCallback, useEffect, useRef } from 'react';
 
-const RIPPLE_DURATION_MS = 920;
-const SPLASH_DURATION_MS = 1080;
-const VACUUM_RING_DURATION_MS = 340;
+const RIPPLE_DURATION_MS = 900;
+const SPLASH_DURATION_MS = 1040;
+const CONTRACT_DURATION_MS = 320;
+const MAX_DPR = 1.25;
 
-export function usePreloaderCanvas({ visible, pointerRef }) {
+function createGlowSprite(isDark) {
+  const size = 240;
+  const off = document.createElement('canvas');
+  off.width = size;
+  off.height = size;
+  const octx = off.getContext('2d');
+  if (!octx) return null;
+  const inkRgb = isDark ? '242, 242, 236' : '23, 24, 22';
+  const grad = octx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, `rgba(${inkRgb}, ${isDark ? 0.095 : 0.09})`);
+  grad.addColorStop(0.5, `rgba(${inkRgb}, ${isDark ? 0.03 : 0.025})`);
+  grad.addColorStop(1, `rgba(${inkRgb}, 0)`);
+  octx.fillStyle = grad;
+  octx.fillRect(0, 0, size, size);
+  return off;
+}
+
+function initVortexPools(isCompact, maxR) {
+  const ringCount = isCompact ? 5 : 8;
+  const arcCount = isCompact ? 8 : 12;
+  const streakCount = isCompact ? 24 : 40;
+
+  const rings = Array.from({ length: ringCount }, (_, i) => ({
+    phase: i / ringCount,
+  }));
+
+  const arcs = Array.from({ length: arcCount }, (_, i) => ({
+    angle: (i / arcCount) * Math.PI * 2,
+    phase: (i * 0.618) % 1,
+    span: 0.42 + (i % 3) * 0.14,
+  }));
+
+  const streaks = Array.from({ length: streakCount }, (_, i) => ({
+    angle: (i / streakCount) * Math.PI * 2 + (i % 2) * 0.08,
+    phase: (i * 0.37) % 1,
+    lenFactor: 0.09 + (i % 4) * 0.028,
+    curve: (i % 2 === 0 ? 1 : -1) * 0.22,
+  }));
+
+  return { rings, arcs, streaks, maxR };
+}
+
+export function usePreloaderCanvas({ visible, pointerRef, suctionPowerRef, vortexCenterRef }) {
   const canvasRef = useRef(null);
   const ripplesRef = useRef([]);
-  const vacuumRingsRef = useRef([]);
+  const arrivalsRef = useRef([]);
   const wakeLoopRef = useRef(null);
 
   const wakeLoop = useCallback(() => {
@@ -17,7 +60,7 @@ export function usePreloaderCanvas({ visible, pointerRef }) {
   const spawnRipple = useCallback(
     (x, y, splash = false) => {
       const ripples = ripplesRef.current;
-      if (ripples.length > 26) ripples.shift();
+      if (ripples.length > 22) ripples.shift();
       ripples.push({
         x,
         y,
@@ -32,20 +75,18 @@ export function usePreloaderCanvas({ visible, pointerRef }) {
     [wakeLoop],
   );
 
-  /* Contracting ripple rings during the 2.2-2.5s badge vacuum */
-  const spawnVacuumRings = useCallback(
-    (cx, cy) => {
-      const baseTime = performance.now();
-      const rings = vacuumRingsRef.current;
-      [0, 65, 130].forEach((delayMs, idx) => {
-        rings.push({
-          x: cx,
-          y: cy,
-          startTime: baseTime + delayMs,
-          durationMs: VACUUM_RING_DURATION_MS,
-          startRadius: 210 - idx * 24,
-          endRadius: 20,
-        });
+  /* Contracting arrival ripple ring when a sucked icon reaches the lifted badge */
+  const spawnContractingRipple = useCallback(
+    (cx, cy, startRadius = 110) => {
+      const arrivals = arrivalsRef.current;
+      if (arrivals.length > 10) arrivals.shift();
+      arrivals.push({
+        x: cx,
+        y: cy,
+        startTime: performance.now(),
+        durationMs: CONTRACT_DURATION_MS,
+        startRadius,
+        endRadius: 18,
       });
       wakeLoop();
     },
@@ -64,45 +105,134 @@ export function usePreloaderCanvas({ visible, pointerRef }) {
 
     let rafId = 0;
     let running = false;
+    let lastNow = performance.now();
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    let isCompact = width < 600;
+    let pools = initVortexPools(isCompact, Math.min(width, height) * 0.44);
+    let lastThemeDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    let glowSprite = createGlowSprite(lastThemeDark);
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      canvas.width = Math.floor(window.innerWidth * dpr);
-      canvas.height = Math.floor(window.innerHeight * dpr);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      isCompact = width < 600;
+      const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      pools = initVortexPools(isCompact, Math.min(width, height) * 0.44);
+      if (!vortexCenterRef.current.initialized) {
+        vortexCenterRef.current = { x: width / 2, y: height / 2 - 28, initialized: true };
+      }
     };
     resize();
     window.addEventListener('resize', resize);
 
     const render = (now) => {
-      const w = window.innerWidth;
-      const h = window.innerHeight;
+      const dtSec = Math.min(0.05, Math.max(0.001, (now - lastNow) * 0.001));
+      lastNow = now;
+
       const ptr = pointerRef.current;
       const ripples = ripplesRef.current;
-      const vacuumRings = vacuumRingsRef.current;
+      const arrivals = arrivalsRef.current;
+      const power = suctionPowerRef.current || 0;
 
-      ctx.clearRect(0, 0, w, h);
+      ctx.clearRect(0, 0, width, height);
 
-      if (!ptr.active && ripples.length === 0 && vacuumRings.length === 0) {
+      if (!ptr.active && ripples.length === 0 && arrivals.length === 0 && power <= 0.005) {
         running = false;
         rafId = 0;
         return;
       }
 
       const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      if (isDark !== lastThemeDark) {
+        lastThemeDark = isDark;
+        glowSprite = createGlowSprite(isDark);
+      }
       const inkRgb = isDark ? '242, 242, 236' : '23, 24, 22';
 
-      if (ptr.active) {
-        const grad = ctx.createRadialGradient(ptr.x, ptr.y, 0, ptr.x, ptr.y, 120);
-        grad.addColorStop(0, `rgba(${inkRgb}, ${isDark ? 0.095 : 0.09})`);
-        grad.addColorStop(0.5, `rgba(${inkRgb}, ${isDark ? 0.03 : 0.025})`);
-        grad.addColorStop(1, `rgba(${inkRgb}, 0)`);
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(ptr.x, ptr.y, 120, 0, Math.PI * 2);
-        ctx.fill();
+      // Cached pointer glow (no per-frame createRadialGradient)
+      if (ptr.active && glowSprite) {
+        ctx.drawImage(glowSprite, ptr.x - 120, ptr.y - 120);
       }
 
+      // Water-vortex driven by single suction power (0..1)
+      if (power > 0.005) {
+        const vc = vortexCenterRef.current;
+        const cx = vc.x;
+        const cy = vc.y;
+        const maxR = pools.maxR * (0.85 + power * 0.35);
+        const minR = 26;
+        const ringSpeed = 0.55 + power * 1.45;
+        const arcSpin = 0.9 + power * 2.8;
+        const streakSpeed = 0.7 + power * 1.9;
+        const dayBoost = isDark ? 0 : 0.35;
+
+        // 1. Contracting rings
+        for (let i = 0; i < pools.rings.length; i += 1) {
+          const ring = pools.rings[i];
+          ring.phase = (ring.phase + ringSpeed * dtSec) % 1;
+          const p = ring.phase;
+          const radius = maxR - (maxR - minR) * (p * p);
+          const alphaBase = isDark ? 0.28 : 0.48;
+          const alpha = alphaBase * power * Math.sin(p * Math.PI);
+          if (alpha <= 0.01) continue;
+
+          ctx.strokeStyle = `rgba(${inkRgb}, ${alpha.toFixed(3)})`;
+          ctx.lineWidth = (isDark ? 1.1 : 1.45) + power * 0.65;
+          ctx.beginPath();
+          ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+          ctx.stroke();
+
+          if (!isDark) {
+            ctx.strokeStyle = `rgba(255, 255, 255, ${(alpha * 0.55).toFixed(3)})`;
+            ctx.lineWidth = 0.85;
+            ctx.beginPath();
+            ctx.arc(cx, cy, Math.max(4, radius - 2), 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+
+        // 2. Spiral flow arcs converging on lifted badge
+        for (let i = 0; i < pools.arcs.length; i += 1) {
+          const arc = pools.arcs[i];
+          arc.phase = (arc.phase + ringSpeed * 0.85 * dtSec) % 1;
+          arc.angle += arcSpin * dtSec;
+          const p = arc.phase;
+          const radius = maxR * 0.92 * (1 - p * p) + minR * p;
+          const alphaBase = isDark ? 0.32 : 0.52;
+          const alpha = alphaBase * power * Math.sin(p * Math.PI);
+          if (alpha <= 0.01) continue;
+
+          ctx.strokeStyle = `rgba(${inkRgb}, ${alpha.toFixed(3)})`;
+          ctx.lineWidth = (isDark ? 1.25 : 1.6) + power * 0.5;
+          ctx.beginPath();
+          ctx.arc(cx, cy, radius, arc.angle, arc.angle + arc.span + power * 0.28);
+          ctx.stroke();
+        }
+
+        // 3. Surface pull streaks racing inward
+        const streakAlphaBase = (isDark ? 0.28 : 0.46) * power;
+        ctx.strokeStyle = `rgba(${inkRgb}, ${streakAlphaBase.toFixed(3)})`;
+        ctx.lineWidth = (isDark ? 1.0 : 1.35) + dayBoost * 0.5;
+        ctx.beginPath();
+        for (let i = 0; i < pools.streaks.length; i += 1) {
+          const s = pools.streaks[i];
+          s.phase = (s.phase + streakSpeed * dtSec) % 1;
+          const p = s.phase;
+          const rOuter = maxR * (1 - p * p) + minR * p;
+          const rInner = Math.max(minR, rOuter - maxR * s.lenFactor * (0.6 + power * 0.85));
+          const a1 = s.angle + power * 0.35 * p;
+          const a2 = a1 + s.curve * (0.4 + power * 0.6);
+          ctx.moveTo(cx + Math.cos(a1) * rOuter, cy + Math.sin(a1) * rOuter);
+          ctx.lineTo(cx + Math.cos(a2) * rInner, cy + Math.sin(a2) * rInner);
+        }
+        ctx.stroke();
+      }
+
+      // Standard expanding water ripples (elapsed-time driven)
       for (let i = ripples.length - 1; i >= 0; i -= 1) {
         const r = ripples[i];
         const t = (now - r.startTime) / r.durationMs;
@@ -128,39 +258,28 @@ export function usePreloaderCanvas({ visible, pointerRef }) {
         ctx.stroke();
 
         if (!isDark) {
-          ctx.strokeStyle = `rgba(255, 255, 255, ${(alpha * 0.65).toFixed(3)})`;
+          ctx.strokeStyle = `rgba(255, 255, 255, ${(alpha * 0.62).toFixed(3)})`;
           ctx.lineWidth = 0.85;
           ctx.beginPath();
           ctx.arc(r.x, r.y, Math.max(2, radius - lineWidth * 1.15), 0, Math.PI * 2);
           ctx.stroke();
         }
-
-        if (radius > 16) {
-          ctx.strokeStyle = `rgba(${inkRgb}, ${(alpha * 0.4).toFixed(3)})`;
-          ctx.lineWidth = Math.max(0.6, lineWidth * 0.55);
-          ctx.beginPath();
-          ctx.arc(r.x, r.y, radius * 0.68, 0, Math.PI * 2);
-          ctx.stroke();
-        }
       }
 
-      /* Contracting vacuum rings */
-      for (let i = vacuumRings.length - 1; i >= 0; i -= 1) {
-        const vr = vacuumRings[i];
-        const t = (now - vr.startTime) / vr.durationMs;
-        if (t < 0) continue;
+      // Contracting icon-arrival ripple rings
+      for (let i = arrivals.length - 1; i >= 0; i -= 1) {
+        const a = arrivals[i];
+        const t = (now - a.startTime) / a.durationMs;
         if (t >= 1) {
-          vacuumRings.splice(i, 1);
+          arrivals.splice(i, 1);
           continue;
         }
-        const ease = t * t;
-        const radius = vr.startRadius + (vr.endRadius - vr.startRadius) * ease;
-        const baseAlpha = isDark ? 0.36 : 0.52;
-        const alpha = baseAlpha * Math.sin(t * Math.PI);
+        const radius = a.startRadius + (a.endRadius - a.startRadius) * (t * t);
+        const alpha = (isDark ? 0.34 : 0.52) * Math.sin(t * Math.PI);
         ctx.strokeStyle = `rgba(${inkRgb}, ${alpha.toFixed(3)})`;
-        ctx.lineWidth = isDark ? 1.3 : 1.7;
+        ctx.lineWidth = isDark ? 1.2 : 1.6;
         ctx.beginPath();
-        ctx.arc(vr.x, vr.y, Math.max(2, radius), 0, Math.PI * 2);
+        ctx.arc(a.x, a.y, Math.max(4, radius), 0, Math.PI * 2);
         ctx.stroke();
       }
 
@@ -170,6 +289,7 @@ export function usePreloaderCanvas({ visible, pointerRef }) {
     const ensureLoop = () => {
       if (running) return;
       running = true;
+      lastNow = performance.now();
       rafId = window.requestAnimationFrame(render);
     };
 
@@ -177,7 +297,8 @@ export function usePreloaderCanvas({ visible, pointerRef }) {
     if (
       pointerRef.current.active ||
       ripplesRef.current.length > 0 ||
-      vacuumRingsRef.current.length > 0
+      arrivalsRef.current.length > 0 ||
+      (suctionPowerRef.current || 0) > 0.005
     ) {
       ensureLoop();
     }
@@ -187,7 +308,7 @@ export function usePreloaderCanvas({ visible, pointerRef }) {
       window.removeEventListener('resize', resize);
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, [pointerRef, visible]);
+  }, [pointerRef, suctionPowerRef, visible, vortexCenterRef]);
 
-  return { canvasRef, ripplesRef, spawnRipple, spawnVacuumRings, wakeLoop };
+  return { canvasRef, ripplesRef, spawnRipple, spawnContractingRipple, wakeLoop };
 }

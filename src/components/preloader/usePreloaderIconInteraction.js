@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   HIT_RADIUS_PX,
-  VACUUM_EASE,
-  getIconLayout,
+  MAX_INWARD_PULL_PX,
+  buildSpiralSuctionKeyframes,
+  clamp,
+  getBadgeLiftY,
   getThemeBrandColor,
 } from './preloaderConstants.js';
 
@@ -13,6 +15,9 @@ export function usePreloaderIconInteraction({
   iconAnimsRef,
   audioRef,
   pointerRef,
+  suctionPowerRef,
+  vortexCenterRef,
+  dragProgressRef,
   phaseRef,
   onStartHold,
   onEndHold,
@@ -26,51 +31,61 @@ export function usePreloaderIconInteraction({
   const activePointerIdRef = useRef(null);
   const caughtDataRef = useRef(null);
   const lastHoveredRef = useRef(null);
-  const pullRef = useRef({ x: 0, y: 0, targetX: 0, targetY: 0, rafId: 0 });
-  const stageRectRef = useRef(null);
+  const stageCenterRef = useRef({ x: 0, y: 0 });
+  const pullRafRef = useRef(0);
 
-  const refreshStageRect = useCallback(() => {
+  const refreshStageCenter = useCallback(() => {
     if (stageRef.current) {
-      stageRectRef.current = stageRef.current.getBoundingClientRect();
+      const rect = stageRef.current.getBoundingClientRect();
+      stageCenterRef.current = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
     }
-    return stageRectRef.current;
+    return stageCenterRef.current;
   }, [stageRef]);
 
   useEffect(() => {
-    refreshStageRect();
-    window.addEventListener('resize', refreshStageRect);
-    return () => window.removeEventListener('resize', refreshStageRect);
-  }, [refreshStageRect]);
+    refreshStageCenter();
+    window.addEventListener('resize', refreshStageCenter);
+    return () => window.removeEventListener('resize', refreshStageCenter);
+  }, [refreshStageCenter]);
 
-  const applyGrabTransform = useCallback(() => {
+  const applyHeldPosition = useCallback(() => {
+    pullRafRef.current = 0;
     const data = caughtDataRef.current;
     if (!data) return;
     const el = toolRefsMap.current.get(data.name);
     if (!el) return;
-    const pull = pullRef.current;
-    const tx = data.anchorX + pull.x;
-    const ty = data.anchorY + pull.y;
-    el.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) scale(1.18)`;
-  }, [toolRefsMap]);
 
-  const schedulePullRaf = useCallback(() => {
-    const pull = pullRef.current;
-    if (pull.rafId) return;
-    const step = () => {
-      pull.rafId = 0;
-      if (!caughtDataRef.current) return;
-      pull.x += (pull.targetX - pull.x) * 0.45;
-      pull.y += (pull.targetY - pull.y) * 0.45;
-      applyGrabTransform();
-      if (Math.abs(pull.targetX - pull.x) > 0.15 || Math.abs(pull.targetY - pull.y) > 0.15) {
-        pull.rafId = window.requestAnimationFrame(step);
-      }
-    };
-    pull.rafId = window.requestAnimationFrame(step);
-  }, [applyGrabTransform]);
+    const ptr = pointerRef.current;
+    const sc = stageCenterRef.current;
+    const liftY = getBadgeLiftY(window.innerHeight);
 
-  const snapIconIntoBadge = useCallback(
-    (data) => {
+    // Pointer position in stage-local coordinates
+    const ptrLocalX = ptr.x - sc.x;
+    const ptrLocalY = ptr.y - sc.y;
+
+    // Pull inward toward lifted badge by suctionPower * MAX_INWARD_PULL_PX (<= 28px -> always within 30px of pointer)
+    const toBadgeX = 0 - ptrLocalX;
+    const toBadgeY = liftY - ptrLocalY;
+    const distToBadge = Math.hypot(toBadgeX, toBadgeY) || 1;
+    const pullMag = clamp(suctionPowerRef.current || 0, 0, 1) * MAX_INWARD_PULL_PX;
+    const pullX = (toBadgeX / distToBadge) * Math.min(pullMag, distToBadge);
+    const pullY = (toBadgeY / distToBadge) * Math.min(pullMag, distToBadge);
+
+    const tx = ptrLocalX + pullX;
+    const ty = ptrLocalY + pullY;
+    data.curX = tx;
+    data.curY = ty;
+
+    el.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(1.18)`;
+  }, [pointerRef, suctionPowerRef, toolRefsMap]);
+
+  const scheduleHeldRaf = useCallback(() => {
+    if (pullRafRef.current) return;
+    pullRafRef.current = window.requestAnimationFrame(applyHeldPosition);
+  }, [applyHeldPosition]);
+
+  const spiralIconIntoBadge = useCallback(
+    (data, durationMs = 200) => {
       const el = toolRefsMap.current.get(data.name);
       if (!el) return;
       const innerEl = el.querySelector('.preloader__tool-inner');
@@ -82,18 +97,15 @@ export function usePreloaderIconInteraction({
         } catch {}
         iconAnimsRef.current.delete(data.name);
       }
-      const computed = window.getComputedStyle(el);
-      const startTransform =
-        computed.transform && computed.transform !== 'none'
-          ? computed.transform
-          : el.style.transform || `translate3d(${data.anchorX}px, ${data.anchorY}px, 0) scale(1.18)`;
-      el.animate(
-        [
-          { transform: startTransform, opacity: 1 },
-          { transform: 'translate3d(0px, 0px, 0) scale(0.16)', opacity: 0 },
-        ],
-        { duration: 240, easing: VACUUM_EASE, fill: 'forwards' },
-      );
+      const liftY = getBadgeLiftY(window.innerHeight);
+      const startX = typeof data.curX === 'number' ? data.curX : data.anchorX;
+      const startY = typeof data.curY === 'number' ? data.curY : data.anchorY;
+      const keyframes = buildSpiralSuctionKeyframes(startX, startY, 0, liftY);
+      el.animate(keyframes, {
+        duration: durationMs,
+        easing: 'ease-in',
+        fill: 'forwards',
+      });
     },
     [iconAnimsRef, toolRefsMap],
   );
@@ -103,10 +115,9 @@ export function usePreloaderIconInteraction({
       const data = caughtDataRef.current;
       if (!data) return;
 
-      const pull = pullRef.current;
-      if (pull.rafId) {
-        window.cancelAnimationFrame(pull.rafId);
-        pull.rafId = 0;
+      if (pullRafRef.current) {
+        window.cancelAnimationFrame(pullRafRef.current);
+        pullRafRef.current = 0;
       }
 
       const px = typeof clientX === 'number' ? clientX : pointerRef.current.x;
@@ -116,10 +127,7 @@ export function usePreloaderIconInteraction({
 
       caughtDataRef.current = null;
       activePointerIdRef.current = null;
-      pull.x = 0;
-      pull.y = 0;
-      pull.targetX = 0;
-      pull.targetY = 0;
+      dragProgressRef.current = 0;
       setCaughtName(null);
 
       if (isAutoSnap) {
@@ -127,53 +135,7 @@ export function usePreloaderIconInteraction({
       }
 
       const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-      if (isAutoSnap) {
-        snapIconIntoBadge(data);
-        if (!reducedMotion && Number.isFinite(px) && Number.isFinite(py)) {
-          const dx = px - data.startClientX;
-          const dy = py - data.startClientY;
-          const rotate = Math.round((Math.atan2(dy || data.anchorY, dx || data.anchorX) * 180) / Math.PI + 135);
-          onSpawnShard?.({
-            x: px,
-            y: py,
-            rotate,
-            brandColor: data.brandColor,
-            isTouch,
-          });
-          spawnRipple(px, py, true);
-        }
-        return;
-      }
-
-      // Restore icon smoothly if released manually before vacuum, else snap in
-      const el = toolRefsMap.current.get(data.name);
-      if (el) {
-        const innerEl = el.querySelector('.preloader__tool-inner');
-        if (innerEl) innerEl.style.transform = '';
-        const layout = getIconLayout(data.icon, window.innerWidth, window.innerHeight);
-        const anim = iconAnimsRef.current.get(data.name);
-        if (anim) {
-          try {
-            anim.cancel();
-          } catch {}
-          iconAnimsRef.current.delete(data.name);
-        }
-        el.animate(
-          [
-            {
-              transform:
-                el.style.transform || `translate3d(${data.anchorX}px, ${data.anchorY}px, 0) scale(1.18)`,
-              opacity: 1,
-            },
-            {
-              transform: `translate3d(${layout.targetX}px, ${layout.targetY}px, 0) scale(1)`,
-              opacity: 1,
-            },
-          ],
-          { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' },
-        );
-      }
+      spiralIconIntoBadge(data, isAutoSnap ? 160 : 240);
 
       if (!cancelled && !reducedMotion && Number.isFinite(px) && Number.isFinite(py)) {
         const dx = px - data.startClientX;
@@ -189,17 +151,18 @@ export function usePreloaderIconInteraction({
         spawnRipple(px, py, true);
       }
 
-      onEndHold(cancelled);
+      if (!isAutoSnap) {
+        onEndHold(cancelled);
+      }
     },
     [
-      iconAnimsRef,
+      dragProgressRef,
       onEndHold,
       onPointerStillDownAtExit,
       onSpawnShard,
       pointerRef,
-      snapIconIntoBadge,
       spawnRipple,
-      toolRefsMap,
+      spiralIconIntoBadge,
     ],
   );
 
@@ -208,9 +171,13 @@ export function usePreloaderIconInteraction({
     releaseGrab(undefined, undefined, caughtDataRef.current.isTouch ? 'touch' : 'mouse', false, true);
   }, [releaseGrab]);
 
+  const spiralReleasedIcon = useCallback(() => {
+    // Already triggered inside releaseGrab via spiralIconIntoBadge
+  }, []);
+
   const handlePointerDown = useCallback(
     (e) => {
-      // Grabbing closes once vacuum starts
+      // Grabbing closes at 2.2s (when vacuum starts)
       if (
         phaseRef.current === 'vacuuming' ||
         phaseRef.current === 'releasing' ||
@@ -225,15 +192,11 @@ export function usePreloaderIconInteraction({
       pointerRef.current = { x: e.clientX, y: e.clientY, active: e.pointerType !== 'touch' };
       spawnRipple(e.clientX, e.clientY, true);
 
-      // Touch audio unlocks on pointerup/touchend, never pointerdown
       if (e.pointerType !== 'touch') {
         audioRef.current?.unlock();
       }
 
-      const stageRect = refreshStageRect();
-      if (!stageRect) return;
-
-      // Single hit test: nearest fully visible icon center within 24px
+      const sc = refreshStageCenter();
       let bestMatch = null;
       let bestDist = HIT_RADIUS_PX;
 
@@ -258,8 +221,8 @@ export function usePreloaderIconInteraction({
         loaderRef.current?.setPointerCapture(e.pointerId);
       } catch {}
 
-      const anchorX = bestMatch.cx - (stageRect.left + stageRect.width / 2);
-      const anchorY = bestMatch.cy - (stageRect.top + stageRect.height / 2);
+      const anchorX = bestMatch.cx - sc.x;
+      const anchorY = bestMatch.cy - sc.y;
 
       const anim = iconAnimsRef.current.get(bestMatch.name);
       if (anim) {
@@ -269,7 +232,7 @@ export function usePreloaderIconInteraction({
         iconAnimsRef.current.delete(bestMatch.name);
       }
       bestMatch.el.style.opacity = '1';
-      bestMatch.el.style.transform = `translate3d(${anchorX.toFixed(2)}px, ${anchorY.toFixed(2)}px, 0) scale(1.18)`;
+      bestMatch.el.style.transform = `translate3d(${anchorX.toFixed(1)}px, ${anchorY.toFixed(1)}px, 0) scale(1.18)`;
 
       const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
       const brandColor = getThemeBrandColor(bestMatch.name, isDark);
@@ -278,16 +241,21 @@ export function usePreloaderIconInteraction({
         name: bestMatch.name,
         anchorX,
         anchorY,
+        curX: anchorX,
+        curY: anchorY,
         brandColor,
         isTouch: e.pointerType === 'touch',
-        icon: bestMatch.el._iconMeta,
         startClientX: e.clientX,
         startClientY: e.clientY,
       };
-      pullRef.current.x = 0;
-      pullRef.current.y = 0;
-      pullRef.current.targetX = 0;
-      pullRef.current.targetY = 0;
+
+      const vc = vortexCenterRef.current;
+      const distFromBadge = Math.hypot(e.clientX - vc.x, e.clientY - vc.y);
+      dragProgressRef.current = clamp(
+        (distFromBadge / Math.max(window.innerWidth, window.innerHeight)) * 1.4,
+        0,
+        1,
+      );
 
       setCaughtName(bestMatch.name);
       setHeldBrand(brandColor);
@@ -301,14 +269,16 @@ export function usePreloaderIconInteraction({
     },
     [
       audioRef,
+      dragProgressRef,
       iconAnimsRef,
       loaderRef,
       onStartHold,
       phaseRef,
       pointerRef,
-      refreshStageRect,
+      refreshStageCenter,
       spawnRipple,
       toolRefsMap,
+      vortexCenterRef,
     ],
   );
 
@@ -329,7 +299,6 @@ export function usePreloaderIconInteraction({
             spawnRipple(e.clientX, e.clientY, false);
           }
 
-          // Hover sound only — never grabs
           const hoverEl = e.target instanceof Element ? e.target.closest?.('[data-tool-name]') : null;
           const hoverName = hoverEl?.getAttribute('data-tool-name') || null;
           if (hoverName && hoverName !== lastHoveredRef.current) {
@@ -344,17 +313,17 @@ export function usePreloaderIconInteraction({
 
       if (activePointerIdRef.current !== e.pointerId) return;
 
-      const data = caughtDataRef.current;
-      const dx = e.clientX - data.startClientX;
-      const dy = e.clientY - data.startClientY;
-      const dist = Math.hypot(dx, dy) || 1;
-      const maxPull = 34;
-      const resist = maxPull * Math.tanh(dist / 75);
-      pullRef.current.targetX = (dx / dist) * resist;
-      pullRef.current.targetY = (dy / dist) * resist;
-      schedulePullRaf();
+      // Distance changes intensity ONLY — never releases, finishes, or blasts
+      const vc = vortexCenterRef.current;
+      const distFromBadge = Math.hypot(e.clientX - vc.x, e.clientY - vc.y);
+      dragProgressRef.current = clamp(
+        (distFromBadge / Math.max(window.innerWidth, window.innerHeight)) * 1.4,
+        0,
+        1,
+      );
+      scheduleHeldRaf();
     },
-    [audioRef, pointerRef, schedulePullRaf, spawnRipple],
+    [audioRef, dragProgressRef, pointerRef, scheduleHeldRaf, spawnRipple, vortexCenterRef],
   );
 
   const handlePointerUp = useCallback(
@@ -404,6 +373,7 @@ export function usePreloaderIconInteraction({
     caughtName,
     heldBrand,
     autoSnap,
+    spiralReleasedIcon,
     handlePointerDown,
     handlePointerMove,
     handlePointerUp,

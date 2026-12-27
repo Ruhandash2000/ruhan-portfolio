@@ -1,4 +1,4 @@
-/* Opening preloader: interactive water-ripple canvas, 2.7s vacuum timeline, 4.3s auto-snap */
+/* Opening preloader: interactive water-vortex canvas, badge lift, 2.7s idle, 4.3s auto-snap */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { createPreloaderAudio } from '../utils/preloaderAudio.js';
@@ -32,11 +32,16 @@ export function LoadingScreen({
   const loaderRef = useRef(null);
   const stageRef = useRef(null);
   const badgeRef = useRef(null);
+  const badgeLiftRef = useRef(null);
   const audioRef = useRef(null);
   const toolRefsMap = useRef(new Map());
   const iconAnimsRef = useRef(new Map());
   const onAutoSnapRef = useRef(null);
+  const onEarlyReleaseIconRef = useRef(null);
   const pointerRef = useRef({ x: -999, y: -999, active: false });
+  const suctionPowerRef = useRef(0);
+  const vortexCenterRef = useRef({ x: 0, y: 0, initialized: false });
+  const dragProgressRef = useRef(0);
 
   useEffect(() => {
     const audio = createPreloaderAudio();
@@ -54,10 +59,13 @@ export function LoadingScreen({
     };
   }, []);
 
-  const { canvasRef, ripplesRef, spawnRipple, spawnVacuumRings, wakeLoop } = usePreloaderCanvas({
-    visible,
-    pointerRef,
-  });
+  const { canvasRef, ripplesRef, spawnRipple, spawnContractingRipple, wakeLoop } =
+    usePreloaderCanvas({
+      visible,
+      pointerRef,
+      suctionPowerRef,
+      vortexCenterRef,
+    });
 
   const {
     phase,
@@ -75,13 +83,18 @@ export function LoadingScreen({
     orbitalIcons,
     stageRef,
     badgeRef,
+    badgeLiftRef,
     toolRefsMap,
     iconAnimsRef,
     ripplesRef,
+    suctionPowerRef,
+    vortexCenterRef,
+    dragProgressRef,
     audioRef,
-    spawnVacuumRings,
+    spawnContractingRipple,
     wakeLoop,
     onAutoSnapRef,
+    onEarlyReleaseIconRef,
     setVisible,
   });
 
@@ -89,6 +102,7 @@ export function LoadingScreen({
     caughtName,
     heldBrand,
     autoSnap,
+    spiralReleasedIcon,
     handlePointerDown,
     handlePointerMove,
     handlePointerUp,
@@ -101,6 +115,9 @@ export function LoadingScreen({
     iconAnimsRef,
     audioRef,
     pointerRef,
+    suctionPowerRef,
+    vortexCenterRef,
+    dragProgressRef,
     phaseRef,
     onStartHold: startHold,
     onEndHold: endHold,
@@ -110,6 +127,7 @@ export function LoadingScreen({
   });
 
   onAutoSnapRef.current = autoSnap;
+  onEarlyReleaseIconRef.current = spiralReleasedIcon;
 
   const setToolRef = useCallback(
     (name) => (el) => {
@@ -200,11 +218,13 @@ export function LoadingScreen({
                 ))}
               </div>
             )}
-            <div
-              ref={badgeRef}
-              className={`preloader__badge${isBlasting ? ' preloader__badge--blast' : ''}`}
-            >
-              <BrandMark className="brand-mark--preloader" />
+            <div ref={badgeLiftRef} className="preloader__badge-lift">
+              <div
+                ref={badgeRef}
+                className={`preloader__badge${isBlasting ? ' preloader__badge--blast' : ''}`}
+              >
+                <BrandMark className="brand-mark--preloader" />
+              </div>
             </div>
           </div>
 

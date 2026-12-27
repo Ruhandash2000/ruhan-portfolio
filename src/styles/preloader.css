@@ -123,7 +123,6 @@
 }
 .preloader__tool--locked {
   pointer-events: none;
-  opacity: 0.42 !important;
 }
 
 /* Pre-drawn glow & blink layers (animated strictly via opacity) */
@@ -203,6 +202,13 @@
   border-radius: 30px;
   pointer-events: none;
   animation: waterPulse 2.1s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.preloader__badge-lift {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  place-items: center;
 }
 
 /* Badge: translucent fill instead of backdrop-filter for 60/120fps performance */

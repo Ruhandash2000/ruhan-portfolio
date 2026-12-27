@@ -5,26 +5,30 @@ export const EASE_OUT = [0.22, 1, 0.36, 1];
 export const LOGO_POP_EASE = 'cubic-bezier(0.22, 1.24, 0.36, 1)';
 export const ICON_ENTRY_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 export const VACUUM_EASE = 'cubic-bezier(0.55, 0.06, 0.68, 0.19)';
+export const BADGE_LIFT_EASE = 'cubic-bezier(0.34, 1.32, 0.64, 1)';
 
-/* Single wall-clock timeline constants (ms) */
+/* Single wall-clock timeline constants (ms, exit included) */
 export const LOGO_POP_MS = 400;
-export const ICON_ENTRY_START_MS = 140;
+export const ICON_ENTRY_START_MS = 120;
 export const ICON_STAGGER_MS = 18;
-export const ICON_ENTRY_DURATION_MS = 520;
-export const FORMATION_MAX_MS = 1700;
+export const ICON_ENTRY_DURATION_MS = 500;
+export const BADGE_LIFT_START_MS = 2050;
+export const BADGE_LIFT_DURATION_MS = 150;
 export const VACUUM_START_MS = 2200;
-export const VACUUM_DURATION_MS = 300;
-export const IDLE_EXIT_START_MS = 2500;
-export const EXIT_DURATION_MS = 200;
+export const VACUUM_DURATION_MS = 350;
+export const IDLE_EXIT_START_MS = 2550;
+export const EXIT_DURATION_MS = 150;
 export const EXIT_DURATION_S = EXIT_DURATION_MS / 1000;
 export const REDUCED_MOTION_TOTAL_MS = 420;
 export const AUTO_SNAP_MS = 4300;
 export const HARD_CAP_MS = 4700;
-export const RELEASE_GLIDE_MS = 140;
-export const BRAND_FADE_MS = 1200;
+export const RELEASE_GLIDE_MS = 100;
+export const BRAND_FADE_MS = 1100;
+export const GRAB_STAGGER_SPAN_MS = 560;
 export const SHARD_LIFETIME_MS = 600;
 export const HIT_RADIUS_PX = 24;
 export const MAX_LOADER_ICONS = 30;
+export const MAX_INWARD_PULL_PX = 28;
 
 export const BLAST_RAYS = Array.from({ length: 12 }, (_, i) => {
   const angle = (i * 360) / 12;
@@ -38,6 +42,45 @@ export const BLAST_RAYS = Array.from({ length: 12 }, (_, i) => {
 });
 
 export const clamp = (val, min, max) => Math.min(max, Math.max(min, val));
+
+export function getBadgeLiftY(viewportHeight = 800) {
+  return viewportHeight <= 460 ? -18 : -26;
+}
+
+/* Precomputed spiral suction path (7 keyframes: ease-in, tangent stretch, fade only at end) */
+export function buildSpiralSuctionKeyframes(startX, startY, targetX, targetY) {
+  const dx0 = startX - targetX;
+  const dy0 = startY - targetY;
+  const startR = Math.hypot(dx0, dy0) || 1;
+  const startAngle = Math.atan2(dy0, dx0);
+  const swirlSign = startX >= targetX ? 1 : -1;
+  const totalSwirl = swirlSign * Math.min(0.52 * Math.PI * 2, Math.max(0.32 * Math.PI * 2, startR / 220));
+  const opacities = [1, 1, 1, 1, 0.92, 0.45, 0];
+  const steps = 6;
+  const keyframes = [];
+
+  for (let s = 0; s <= steps; s += 1) {
+    const t = s / steps;
+    const easeIn = t * t * (0.4 + 0.6 * t);
+    const r = startR * (1 - easeIn);
+    const ang = startAngle + totalSwirl * Math.pow(t, 0.9);
+    const x = s === 0 ? startX : s === steps ? targetX : targetX + Math.cos(ang) * r;
+    const y = s === 0 ? startY : s === steps ? targetY : targetY + Math.sin(ang) * r;
+
+    // Slight stretch along inward path tangent mid-flight
+    const tangentDeg = Math.round(((ang + swirlSign * Math.PI * 0.45) * 180) / Math.PI);
+    const stretch = s === 0 || s === steps ? 0 : Math.sin(t * Math.PI) * 0.16;
+    const baseScale = 1 - easeIn * 0.86;
+    const sx = baseScale * (1 + stretch);
+    const sy = baseScale * (1 - stretch * 0.72);
+
+    keyframes.push({
+      transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) rotate(${tangentDeg}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`,
+      opacity: opacities[s],
+    });
+  }
+  return keyframes;
+}
 
 function getArcCounts(total) {
   if (total <= 12) return [total];

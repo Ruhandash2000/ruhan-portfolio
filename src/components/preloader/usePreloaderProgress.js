@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AUTO_SNAP_MS,
+  BADGE_LIFT_DURATION_MS,
+  BADGE_LIFT_EASE,
+  BADGE_LIFT_START_MS,
   BRAND_FADE_MS,
   EXIT_DURATION_MS,
+  GRAB_STAGGER_SPAN_MS,
   HARD_CAP_MS,
   ICON_ENTRY_DURATION_MS,
   ICON_ENTRY_EASE,
@@ -12,26 +16,32 @@ import {
   REDUCED_MOTION_TOTAL_MS,
   RELEASE_GLIDE_MS,
   VACUUM_DURATION_MS,
-  VACUUM_EASE,
   VACUUM_START_MS,
+  buildSpiralSuctionKeyframes,
   clamp,
-  getIconLayout,
+  getBadgeLiftY,
 } from './preloaderConstants.js';
+import { getIconLayout } from './preloaderConstants.js';
 
 export function usePreloaderProgress({
   orbitalIcons,
   stageRef,
   badgeRef,
+  badgeLiftRef,
   toolRefsMap,
   iconAnimsRef,
   ripplesRef,
+  suctionPowerRef,
+  vortexCenterRef,
+  dragProgressRef,
   audioRef,
-  spawnVacuumRings,
+  spawnContractingRipple,
   wakeLoop,
   onAutoSnapRef,
+  onEarlyReleaseIconRef,
   setVisible,
 }) {
-  // 'entering' | 'vacuuming' | 'holding' | 'releasing' | 'exiting'
+  // 'entering' | 'lifting' | 'vacuuming' | 'holding' | 'releasing' | 'exiting'
   const [phase, setPhase] = useState('entering');
   const [isBlasting, setIsBlasting] = useState(false);
 
@@ -44,12 +54,16 @@ export function usePreloaderProgress({
 
   const mountTimeRef = useRef(0);
   const holdStartTimeRef = useRef(0);
+  const vacuumStartTimeRef = useRef(0);
   const releaseStartTimeRef = useRef(0);
   const releaseStartValueRef = useRef(0.99);
   const releaseWithBlastRef = useRef(false);
+  const earlyExitAtRef = useRef(0);
   const currentProgressRef = useRef(0.01);
+  const liftedRef = useRef(false);
   const vacuumStartedRef = useRef(false);
   const reducedMotionRef = useRef(false);
+  const arrivalTimersRef = useRef([]);
 
   const setPhaseSync = useCallback((nextPhase) => {
     if (phaseRef.current === 'exiting' && nextPhase !== 'exiting') return;
@@ -57,11 +71,50 @@ export function usePreloaderProgress({
     setPhase(nextPhase);
   }, []);
 
-  const pullIconsIntoBadge = useCallback(
-    (excludeName = null, durationMs = VACUUM_DURATION_MS) => {
+  const updateCachedVortexCenter = useCallback(
+    (liftYOffset = 0) => {
+      const stage = stageRef.current;
+      if (!stage) return;
+      const rect = stage.getBoundingClientRect();
+      vortexCenterRef.current = {
+        x: rect.left + rect.width / 2,
+        y: rect.top + rect.height / 2 + liftYOffset,
+        initialized: true,
+      };
+    },
+    [stageRef, vortexCenterRef],
+  );
+
+  const triggerBadgeLift = useCallback(() => {
+    if (liftedRef.current || reducedMotionRef.current) return;
+    liftedRef.current = true;
+    const liftY = getBadgeLiftY(window.innerHeight);
+    updateCachedVortexCenter(liftY);
+    if (badgeLiftRef.current) {
+      badgeLiftRef.current.animate(
+        [
+          { transform: 'translate3d(0, 0px, 0) scale(1)' },
+          { transform: 'translate3d(0, 6px, 0) scale(0.96)', offset: 0.28 },
+          { transform: `translate3d(0, ${liftY}px, 0) scale(1.06)` },
+        ],
+        { duration: BADGE_LIFT_DURATION_MS, easing: BADGE_LIFT_EASE, fill: 'forwards' },
+      );
+    }
+  }, [badgeLiftRef, updateCachedVortexCenter]);
+
+  const suckIconsSpiraling = useCallback(
+    (excludeName = null, staggerSpanMs = 110, flightMs = 240, withArrivalRipples = false) => {
       if (reducedMotionRef.current) return;
-      toolRefsMap.current.forEach((el, name) => {
-        if (!el || name === excludeName) return;
+      const liftY = getBadgeLiftY(window.innerHeight);
+      const vc = vortexCenterRef.current;
+      const entries = Array.from(toolRefsMap.current.entries()).filter(
+        ([name, el]) => el && name !== excludeName,
+      );
+      const count = Math.max(1, entries.length);
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+
+      entries.forEach(([name, el], idx) => {
         const anim = iconAnimsRef.current.get(name);
         if (anim) {
           try {
@@ -69,22 +122,29 @@ export function usePreloaderProgress({
           } catch {}
           iconAnimsRef.current.delete(name);
         }
-        const computed = window.getComputedStyle(el);
-        const startTransform =
-          computed.transform && computed.transform !== 'none'
-            ? computed.transform
-            : el.style.transform || 'translate3d(0px, 0px, 0) scale(1)';
-        const startOpacity = parseFloat(computed.opacity) || 1;
-        el.animate(
-          [
-            { transform: startTransform, opacity: startOpacity },
-            { transform: 'translate3d(0px, 0px, 0) scale(0.16)', opacity: 0 },
-          ],
-          { duration: durationMs, easing: VACUUM_EASE, fill: 'forwards' },
-        );
+        const meta = el._iconMeta;
+        const layout = meta ? getIconLayout(meta, vw, vh) : { targetX: 0, targetY: 110 };
+        const keyframes = buildSpiralSuctionKeyframes(layout.targetX, layout.targetY, 0, liftY);
+        const delay = count > 1 ? Math.round((idx / (count - 1)) * staggerSpanMs) : 0;
+
+        el.animate(keyframes, {
+          duration: flightMs,
+          delay,
+          easing: 'ease-in',
+          fill: 'forwards',
+        });
+
+        if (withArrivalRipples && idx % 3 === 0) {
+          const timer = window.setTimeout(() => {
+            if (phaseRef.current !== 'exiting') {
+              spawnContractingRipple(vc.x, vc.y, 124);
+            }
+          }, delay + Math.round(flightMs * 0.72));
+          arrivalTimersRef.current.push(timer);
+        }
       });
     },
-    [iconAnimsRef, toolRefsMap],
+    [iconAnimsRef, spawnContractingRipple, toolRefsMap, vortexCenterRef],
   );
 
   const startHold = useCallback(
@@ -98,10 +158,13 @@ export function usePreloaderProgress({
       }
       holdStartTimeRef.current = performance.now();
       setPhaseSync('holding');
-      // Pull all ungrabbed icons inward into the badge immediately
-      pullIconsIntoBadge(caughtToolName, 260);
+      triggerBadgeLift();
+      // Stagger ungrabbed icons along spiral paths over ~560ms (still moving at 200ms, gone ~800ms)
+      suckIconsSpiraling(caughtToolName, GRAB_STAGGER_SPAN_MS, 240, true);
+      audioRef.current?.startSuction('hold');
+      wakeLoop();
     },
-    [pullIconsIntoBadge, setPhaseSync],
+    [audioRef, setPhaseSync, suckIconsSpiraling, triggerBadgeLift, wakeLoop],
   );
 
   const endHold = useCallback(
@@ -113,40 +176,42 @@ export function usePreloaderProgress({
       audioRef.current?.releaseCatch();
 
       if (cancelled) {
+        suctionPowerRef.current = 0;
         if (barBrandFillRef.current) barBrandFillRef.current.style.opacity = '0';
         if (barGlowRef.current) barGlowRef.current.style.opacity = '0';
-        if (elapsed < VACUUM_START_MS) {
-          setPhaseSync('entering');
-        } else {
-          setPhaseSync('exiting');
-          setVisible(false);
-        }
+        setPhaseSync('exiting');
+        setVisible(false);
         return;
       }
 
       if (elapsed < IDLE_EXIT_START_MS + EXIT_DURATION_MS) {
-        // Early release (< 2.7s): NO blast; finish smoothly to 100% and exit at 2.7s
+        // Released before 2.7s: NO blast, spiral released icon in, finish to 100%, reveal by <= 2.9s
         if (barBrandFillRef.current) barBrandFillRef.current.style.opacity = '0';
         if (barGlowRef.current) barGlowRef.current.style.opacity = '0';
+        onEarlyReleaseIconRef.current?.();
         releaseWithBlastRef.current = false;
-        setPhaseSync('entering');
+        earlyExitAtRef.current = Math.min(2740, Math.max(IDLE_EXIT_START_MS, elapsed + 180));
+        releaseStartTimeRef.current = now;
+        releaseStartValueRef.current = currentProgressRef.current;
+        setPhaseSync('releasing');
       } else {
-        // Late release (2.7s..4.3s): one blast cue, glide to 100%, exit
+        // Released from 2.7s to 4.3s: one blast cue, reveal by <= 4.7s
         releaseStartTimeRef.current = now;
         releaseStartValueRef.current = Math.min(0.9999, Math.max(0.99, currentProgressRef.current));
         releaseWithBlastRef.current = true;
         setPhaseSync('releasing');
       }
     },
-    [audioRef, setPhaseSync, setVisible],
+    [audioRef, onEarlyReleaseIconRef, setPhaseSync, setVisible, suctionPowerRef],
   );
 
   const skipIntro = useCallback(() => {
     if (phaseRef.current === 'exiting') return;
+    suctionPowerRef.current = 0;
     audioRef.current?.releaseCatch();
     setPhaseSync('exiting');
     setVisible(false);
-  }, [audioRef, setPhaseSync, setVisible]);
+  }, [audioRef, setPhaseSync, setVisible, suctionPowerRef]);
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -158,6 +223,10 @@ export function usePreloaderProgress({
     const mountTime = performance.now();
     mountTimeRef.current = mountTime;
     performance.mark('preloader:mount');
+    updateCachedVortexCenter(0);
+
+    const onResize = () => updateCachedVortexCenter(liftedRef.current ? getBadgeLiftY(window.innerHeight) : 0);
+    window.addEventListener('resize', onResize);
 
     // 1. Logo badge pop (0..400ms)
     if (badgeRef.current) {
@@ -175,7 +244,7 @@ export function usePreloaderProgress({
       }
     }
 
-    // 2. Icons settle into 2-3 semicircle arcs below badge by ~1.2s
+    // 2. Icons settle into 2-3 semicircle arcs below badge
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     orbitalIcons.forEach((icon) => {
@@ -203,18 +272,13 @@ export function usePreloaderProgress({
     let lastPctText = '';
     let lastStatusText = '';
     let blastedOnce = false;
+    let smoothedPower = 0;
 
     const setProgressDom = (scale, text) => {
       currentProgressRef.current = scale;
-      if (barFillRef.current) {
-        barFillRef.current.style.transform = `scaleX(${scale.toFixed(4)})`;
-      }
-      if (barBrandFillRef.current) {
-        barBrandFillRef.current.style.transform = `scaleX(${scale.toFixed(4)})`;
-      }
-      if (barGlowRef.current) {
-        barGlowRef.current.style.transform = `scaleX(${scale.toFixed(4)})`;
-      }
+      if (barFillRef.current) barFillRef.current.style.transform = `scaleX(${scale.toFixed(4)})`;
+      if (barBrandFillRef.current) barBrandFillRef.current.style.transform = `scaleX(${scale.toFixed(4)})`;
+      if (barGlowRef.current) barGlowRef.current.style.transform = `scaleX(${scale.toFixed(4)})`;
       if (percentRef.current && text !== lastPctText) {
         lastPctText = text;
         percentRef.current.textContent = text;
@@ -230,9 +294,11 @@ export function usePreloaderProgress({
 
     const triggerBlastAndExit = (withBlast) => {
       if (phaseRef.current === 'exiting') return;
+      suctionPowerRef.current = 0;
       setPhaseSync('exiting');
       setProgressDom(1, '100%');
       setStatusText('READY');
+      audioRef.current?.stopSuction(120);
 
       if (withBlast && !blastedOnce) {
         blastedOnce = true;
@@ -244,14 +310,14 @@ export function usePreloaderProgress({
         }
         const stage = stageRef.current;
         if (stage && !reducedMotion) {
-          const rect = stage.getBoundingClientRect();
+          const vc = vortexCenterRef.current;
           ripplesRef.current.push({
-            x: rect.left + rect.width / 2,
-            y: rect.top + rect.height / 2,
+            x: vc.x,
+            y: vc.y,
             startTime: performance.now(),
-            durationMs: 700,
+            durationMs: 650,
             startRadius: 18,
-            maxRadius: 240,
+            maxRadius: 230,
             splash: true,
           });
           wakeLoop();
@@ -260,7 +326,7 @@ export function usePreloaderProgress({
 
       exitTimer = window.setTimeout(() => {
         setVisible(false);
-      }, withBlast ? 40 : 0);
+      }, withBlast ? 20 : 0);
     };
 
     const idleEndMs = reducedMotion
@@ -271,18 +337,7 @@ export function usePreloaderProgress({
       if (phaseRef.current === 'exiting') return;
       const wallElapsed = Math.max(0, now - mountTime);
 
-      // Keep WAAPI icon animations synced with wall clock across tab stalls
-      if (!reducedMotion && iconAnimsRef.current.size > 0) {
-        iconAnimsRef.current.forEach((anim) => {
-          if (anim.playState === 'running' && typeof anim.currentTime === 'number') {
-            if (Math.abs(anim.currentTime - wallElapsed) > 80) {
-              anim.currentTime = wallElapsed;
-            }
-          }
-        });
-      }
-
-      // Hard cap safety: guarantee reveal by 4.7s from mount
+      // Hard cap guarantee: reveal by 4.7s
       if (wallElapsed >= HARD_CAP_MS - EXIT_DURATION_MS) {
         audioRef.current?.releaseCatch();
         triggerBlastAndExit(false);
@@ -296,20 +351,33 @@ export function usePreloaderProgress({
         setProgressDom(scale, `${String(pct).padStart(2, '0')}%`);
         setStatusText('LOADING');
 
-        if (!reducedMotion && !vacuumStartedRef.current && wallElapsed >= VACUUM_START_MS) {
-          vacuumStartedRef.current = true;
-          setPhaseSync('vacuuming');
-          pullIconsIntoBadge(null, VACUUM_DURATION_MS);
-          const stage = stageRef.current;
-          if (stage) {
-            const rect = stage.getBoundingClientRect();
-            spawnVacuumRings(rect.left + rect.width / 2, rect.top + rect.height / 2);
-          }
+        if (!reducedMotion && wallElapsed >= BADGE_LIFT_START_MS) {
+          setPhaseSync('lifting');
+          triggerBadgeLift();
         } else if (t >= 1) {
           triggerBlastAndExit(false);
           return;
         }
+      } else if (phaseRef.current === 'lifting') {
+        const t = Math.min(1, wallElapsed / idleEndMs);
+        const scale = 0.01 + t * 0.99;
+        const pct = Math.max(1, Math.min(99, Math.round(scale * 100)));
+        setProgressDom(scale, `${String(pct).padStart(2, '0')}%`);
+
+        if (wallElapsed >= VACUUM_START_MS && !vacuumStartedRef.current) {
+          vacuumStartedRef.current = true;
+          vacuumStartTimeRef.current = now;
+          setPhaseSync('vacuuming');
+          suckIconsSpiraling(null, 110, 240, true);
+          audioRef.current?.startSuction('idle');
+          wakeLoop();
+        }
       } else if (phaseRef.current === 'vacuuming') {
+        const vElapsed = now - vacuumStartTimeRef.current;
+        const vT = clamp(vElapsed / VACUUM_DURATION_MS, 0, 1);
+        suctionPowerRef.current = Math.pow(vT, 0.8);
+        wakeLoop();
+
         const t = Math.min(1, wallElapsed / idleEndMs);
         const scale = 0.01 + t * 0.99;
         const pct = Math.max(1, Math.min(100, Math.round(scale * 100)));
@@ -321,8 +389,8 @@ export function usePreloaderProgress({
           return;
         }
       } else if (phaseRef.current === 'holding') {
-        // Auto-snap at 4.3s from mount
         if (wallElapsed >= AUTO_SNAP_MS) {
+          performance.mark('preloader:snap');
           audioRef.current?.releaseCatch();
           onAutoSnapRef.current?.();
           releaseStartTimeRef.current = now;
@@ -334,18 +402,22 @@ export function usePreloaderProgress({
         }
 
         const holdElapsed = Math.max(0, now - holdStartTimeRef.current);
-        const urgency = clamp((wallElapsed - 1200) / (AUTO_SNAP_MS - 1200), 0, 1);
+        const holdSpan = Math.max(200, AUTO_SNAP_MS - (holdStartTimeRef.current - mountTime));
+        const timeProgress = clamp(holdElapsed / holdSpan, 0, 1);
+        const dragProgress = clamp(dragProgressRef.current || 0, 0, 1);
+        const targetPower = clamp(0.7 * timeProgress + 0.3 * dragProgress, 0, 1);
+        smoothedPower += (targetPower - smoothedPower) * 0.18;
+        suctionPowerRef.current = reducedMotion ? 0 : smoothedPower;
+        audioRef.current?.setSuctionPower(smoothedPower);
+        wakeLoop();
+
         const brandOpacity = reducedMotion ? 1 : Math.min(1, holdElapsed / BRAND_FADE_MS);
-        const glowOpacity = reducedMotion ? 0.45 : Math.min(0.95, 0.2 + urgency * 0.75);
+        const glowOpacity = reducedMotion ? 0.45 : Math.min(0.95, 0.2 + smoothedPower * 0.75);
 
-        if (barBrandFillRef.current) {
-          barBrandFillRef.current.style.opacity = brandOpacity.toFixed(3);
-        }
-        if (barGlowRef.current) {
-          barGlowRef.current.style.opacity = glowOpacity.toFixed(3);
-        }
+        if (barBrandFillRef.current) barBrandFillRef.current.style.opacity = brandOpacity.toFixed(3);
+        if (barGlowRef.current) barGlowRef.current.style.opacity = glowOpacity.toFixed(3);
 
-        // Sync icon blink, glow, and rising tremble with urgency & audio beat clock
+        // Drive grabbed icon tremble, glow, and beat-synced blink (<= 3 Hz)
         const activeEntry = Array.from(toolRefsMap.current.entries()).find(([, el]) =>
           el?.classList.contains('preloader__tool--active'),
         );
@@ -354,36 +426,32 @@ export function usePreloaderProgress({
           const blinkEl = toolEl.querySelector('.preloader__tool-blink');
           const toolGlowEl = toolEl.querySelector('.preloader__tool-glow');
           const innerEl = toolEl.querySelector('.preloader__tool-inner');
-          if (toolGlowEl) {
-            toolGlowEl.style.opacity = glowOpacity.toFixed(3);
-          }
+          if (toolGlowEl) toolGlowEl.style.opacity = glowOpacity.toFixed(3);
           if (blinkEl) {
             if (reducedMotion) {
               blinkEl.style.opacity = '0.35';
             } else {
-              const { pulse } = audioRef.current?.getHoldPulse(now, urgency) || { pulse: 0 };
+              const { pulse } = audioRef.current?.getHoldPulse(now, smoothedPower) || { pulse: 0 };
               blinkEl.style.opacity = (pulse * 0.85).toFixed(3);
             }
           }
           if (innerEl && !reducedMotion) {
-            const amp = 0.6 + urgency * 4.2;
-            const freq = 18 + urgency * 32;
+            const amp = 0.8 + smoothedPower * 4.6;
+            const freq = 16 + smoothedPower * 34;
             const sec = holdElapsed * 0.001;
             const tx = Math.sin(sec * freq * Math.PI * 2) * amp;
-            const ty = Math.cos(sec * freq * 0.82 * Math.PI * 2) * amp * 0.75;
+            const ty = Math.cos(sec * freq * 0.83 * Math.PI * 2) * amp * 0.78;
             innerEl.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0)`;
           }
         }
 
         if (wallElapsed < IDLE_EXIT_START_MS + EXIT_DURATION_MS) {
-          // Climb smoothly to 99% by 2.7s
           const t = Math.min(1, wallElapsed / (IDLE_EXIT_START_MS + EXIT_DURATION_MS));
           const scale = Math.min(0.99, 0.01 + t * 0.98);
           const pct = Math.max(1, Math.min(99, Math.round(scale * 100)));
           setProgressDom(scale, `${String(pct).padStart(2, '0')}%`);
           setStatusText('HOLDING');
         } else {
-          // 2.7s..4.3s: stay strictly within 99.01..99.99; never 100% while held
           const sec = holdElapsed * 0.001;
           const wave = reducedMotion
             ? 0.5
@@ -394,8 +462,10 @@ export function usePreloaderProgress({
           setStatusText('RELEASE TO ENTER');
         }
       } else if (phaseRef.current === 'releasing') {
-        const relElapsed = Math.max(0, now - releaseStartTimeRef.current);
-        const relT = Math.min(1, relElapsed / RELEASE_GLIDE_MS);
+        const span = releaseWithBlastRef.current
+          ? RELEASE_GLIDE_MS
+          : Math.max(RELEASE_GLIDE_MS, earlyExitAtRef.current - (releaseStartTimeRef.current - mountTime));
+        const relT = clamp((now - releaseStartTimeRef.current) / span, 0, 1);
         const startVal = releaseStartValueRef.current;
         const scale = startVal + (1 - startVal) * relT;
         const display = relT >= 1 ? '100%' : `${(scale * 100).toFixed(2)}%`;
@@ -415,8 +485,11 @@ export function usePreloaderProgress({
 
     return () => {
       document.body.style.overflow = previousOverflow;
+      window.removeEventListener('resize', onResize);
       window.cancelAnimationFrame(frameId);
       window.clearTimeout(exitTimer);
+      arrivalTimersRef.current.forEach((t) => window.clearTimeout(t));
+      arrivalTimersRef.current = [];
       iconAnimsRef.current.forEach((anim) => {
         try {
           anim.cancel();
@@ -427,16 +500,20 @@ export function usePreloaderProgress({
   }, [
     audioRef,
     badgeRef,
+    dragProgressRef,
     iconAnimsRef,
     onAutoSnapRef,
+    onEarlyReleaseIconRef,
     orbitalIcons,
-    pullIconsIntoBadge,
     ripplesRef,
     setPhaseSync,
     setVisible,
-    spawnVacuumRings,
-    stageRef,
+    suckIconsSpiraling,
+    suctionPowerRef,
     toolRefsMap,
+    triggerBadgeLift,
+    updateCachedVortexCenter,
+    vortexCenterRef,
     wakeLoop,
   ]);
 
@@ -452,6 +529,5 @@ export function usePreloaderProgress({
     endHold,
     skipIntro,
     phaseRef,
-    mountTimeRef,
   };
 }
