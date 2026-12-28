@@ -1,7 +1,7 @@
 # Portfolio project memory and handoff
 
 **Last updated:** 2026-10-25
-**Workspace:** `C:\Users\ruhan\OneDrive\Documents\Vs code\My portfolio`
+**Workspace:** repository root (local checkout)
 
 ## Goal
 
