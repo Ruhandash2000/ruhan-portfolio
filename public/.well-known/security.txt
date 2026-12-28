@@ -1,0 +1,5 @@
+Contact: https://github.com/Ruhandash2000/ruhan-portfolio/security/advisories/new
+Expires: 2027-12-01T00:00:00.000Z
+Preferred-Languages: en, bn
+Canonical: https://ruhan-portfolio.sp2khb.workers.dev/.well-known/security.txt
+Policy: https://github.com/Ruhandash2000/ruhan-portfolio/blob/main/SECURITY.md

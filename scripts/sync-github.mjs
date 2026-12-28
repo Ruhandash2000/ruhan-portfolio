@@ -20,7 +20,9 @@ export function safeHttpsUrl(url) {
   const trimmed = url.trim();
   try {
     const parsed = new URL(trimmed);
-    return parsed.protocol === 'https:' ? parsed.toString() : null;
+    if (parsed.protocol !== 'https:' || !parsed.hostname) return null;
+    if (parsed.username || parsed.password) return null;
+    return parsed.toString();
   } catch {
     return null;
   }

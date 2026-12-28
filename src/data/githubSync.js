@@ -13,10 +13,38 @@ function normalizeRepoKey(urlOrSlug) {
   return parts[parts.length - 1] || str;
 }
 
-function safeHttpsUrl(url) {
+export function safeHttpsUrl(url) {
   if (!url || typeof url !== 'string') return null;
   const trimmed = url.trim();
-  return trimmed.startsWith('https://') ? trimmed : null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' || !parsed.hostname) return null;
+    if (parsed.username || parsed.password) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+export function safeOwnerRepoUrl(url, owner = 'Ruhandash2000') {
+  if (!url || typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'https:') return null;
+  if (parsed.hostname.toLowerCase() !== 'github.com') return null;
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) return null;
+  const segments = parsed.pathname.split('/').filter(Boolean);
+  if (segments.length !== 2) return null;
+  if (segments[0].toLowerCase() !== owner.toLowerCase()) return null;
+  if (segments[1] === '.' || segments[1] === '..' || !/^[a-z0-9._-]+$/i.test(segments[1])) {
+    return null;
+  }
+  return `https://github.com/${segments[0]}/${segments[1]}`;
 }
 
 export function getGithubPortfolioSync() {
@@ -88,7 +116,7 @@ export function mergeProjects(curatedProjects, syncData = {}) {
       updatedAt: raw.updatedAt || null,
       description: raw.description || '',
       stack: cleanStack.slice(0, 6),
-      href: safeHttpsUrl(raw.href),
+      href: safeOwnerRepoUrl(raw.href),
       liveUrl: safeHttpsUrl(raw.liveUrl),
     });
   }

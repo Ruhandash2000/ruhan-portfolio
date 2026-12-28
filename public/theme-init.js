@@ -1,9 +1,14 @@
 (function () {
+  var key = 'ruhan-last-theme';
+  var prev = null;
   try {
-    var key = 'ruhan-last-theme';
-    var prev = localStorage.getItem(key);
-    var theme = prev === 'light' ? 'dark' : 'light';
+    prev = localStorage.getItem(key);
+  } catch (e) {}
+  var theme = prev === 'light' ? 'dark' : 'light';
+  try {
     localStorage.setItem(key, theme);
+  } catch (e) {}
+  try {
     document.documentElement.dataset.theme = theme;
     var meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', theme === 'dark' ? '#111210' : '#f4f4f0');
