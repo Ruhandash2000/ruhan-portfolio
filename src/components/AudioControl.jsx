@@ -2,11 +2,15 @@
 import { useEffect, useState } from 'react';
 import { audioManager } from '../utils/audioManager.js';
 
-export function AudioControl() {
+export function AudioControl({ menuOpen = false }) {
   const [audio, setAudio] = useState(() => audioManager.getState());
   const [expanded, setExpanded] = useState(false);
 
   useEffect(() => audioManager.subscribe(setAudio), []);
+
+  useEffect(() => {
+    if (menuOpen) setExpanded(false);
+  }, [menuOpen]);
 
   const isActive = audio.playing && !audio.muted;
   const volPercent = audio.muted ? 0 : Math.round(audio.volume * 100);

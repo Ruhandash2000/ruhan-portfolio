@@ -19,8 +19,22 @@ export function ProjectDemoVideo({
   const userPausedRef = useRef(false);
   const [isPaused, setIsPaused] = useState(true);
   const [nearViewport, setNearViewport] = useState(false);
-  const [hasStarted, setHasStarted] = useState(false);
+  const [hasFrame, setHasFrame] = useState(false);
   const posterBase = poster ? poster.replace(/\.(png|jpe?g|webp|avif)$/i, '') : '';
+
+  useEffect(() => {
+    setHasFrame(false);
+    const video = videoRef.current;
+    if (!video || typeof video.requestVideoFrameCallback !== 'function') return undefined;
+    const handle = video.requestVideoFrameCallback(() => {
+      setHasFrame(true);
+    });
+    return () => {
+      if (typeof video.cancelVideoFrameCallback === 'function') {
+        video.cancelVideoFrameCallback(handle);
+      }
+    };
+  }, [src]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -111,7 +125,7 @@ export function ProjectDemoVideo({
   return (
     <div ref={containerRef} className="project-art project-art--video">
       <span className="project-art__index" aria-hidden="true">{index}</span>
-      {!hasStarted && poster && (
+      {!hasFrame && poster && (
         <picture className="project-video-poster">
           <source srcSet={`${posterBase}.avif`} type="image/avif" />
           <source srcSet={`${posterBase}.webp`} type="image/webp" />
@@ -141,8 +155,12 @@ export function ProjectDemoVideo({
         }}
         onPlay={(e) => {
           e.currentTarget.playbackRate = playbackRate;
-          setHasStarted(true);
           setIsPaused(false);
+        }}
+        onTimeUpdate={(e) => {
+          if (!hasFrame && e.currentTarget.currentTime > 0 && e.currentTarget.readyState >= 2) {
+            setHasFrame(true);
+          }
         }}
         onPause={() => setIsPaused(true)}
         aria-label={ariaLabel}

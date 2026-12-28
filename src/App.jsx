@@ -1,6 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { domAnimation, LazyMotion, MotionConfig } from 'motion/react';
-import { AudioControl } from './components/AudioControl.jsx';
 import { LoadingScreen } from './components/LoadingScreen.jsx';
 import { buildOrbitalIcons } from './components/preloader/preloaderConstants.js';
 import { TornShardOverlay } from './components/TornShardOverlay.jsx';
@@ -312,7 +311,6 @@ function App() {
           />
 
           <SiteFooter />
-          <AudioControl />
         </div>
       </MotionConfig>
     </LazyMotion>

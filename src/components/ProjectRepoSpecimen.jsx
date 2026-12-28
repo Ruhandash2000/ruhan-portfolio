@@ -9,8 +9,9 @@ export function ProjectRepoSpecimen({ project }) {
       <span className="project-art__index" aria-hidden="true">{project.index}</span>
       <div className="specimen-frame" role="img" aria-label={`${project.title} GitHub repository preview`}>
         <div className="specimen-frame__bar">
-          <span>GITHUB · {project.language?.toUpperCase()}</span>
-          <span>{updatedLabel}</span>
+          <span className="specimen-frame__num">{project.index}</span>
+          <span className="specimen-frame__lang">GITHUB · {project.language?.toUpperCase()}</span>
+          <span className="specimen-frame__date">{updatedLabel}</span>
         </div>
         <div className="specimen-frame__body">
           <div className="specimen-frame__main">

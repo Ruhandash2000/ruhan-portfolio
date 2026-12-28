@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { navigation } from '../data/portfolio.js';
 import { setLenisPaused, subscribeLenisScroll } from '../hooks/useSmoothScroll.js';
+import { AudioControl } from './AudioControl.jsx';
 import { ArrowIcon, BrandMark } from './Icons.jsx';
 import { LampToggle } from './LampToggle.jsx';
 
@@ -151,6 +152,7 @@ export function SiteHeader({ theme, onToggleTheme, activeSection }) {
         </nav>
         <div className="header-controls">
           <LampToggle theme={theme} onToggle={onToggleTheme} />
+          <AudioControl menuOpen={menuOpen} />
           <button
             ref={menuButtonRef}
             className="menu-toggle"
