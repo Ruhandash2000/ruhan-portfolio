@@ -20,7 +20,11 @@ function safeHttpsUrl(url) {
 }
 
 export function getGithubPortfolioSync() {
-  if (typeof window !== 'undefined' && window.__GITHUB_SYNC_FIXTURE__) {
+  if (
+    import.meta.env.VITE_ENABLE_SYNC_FIXTURE === 'true' &&
+    typeof window !== 'undefined' &&
+    window.__GITHUB_SYNC_FIXTURE__
+  ) {
     return window.__GITHUB_SYNC_FIXTURE__;
   }
   return githubSyncSnapshot;

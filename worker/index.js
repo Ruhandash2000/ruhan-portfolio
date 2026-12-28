@@ -2,6 +2,7 @@ import { ASSET_SIZES } from './asset-sizes.js';
 
 const HSTS_VALUE = 'max-age=31536000; includeSubDomains';
 const MEDIA_CACHE_CONTROL = 'public, max-age=86400';
+const MEDIA_CSP = "default-src 'none'; frame-ancestors 'none'";
 
 const MIME_BY_EXT = {
   '.mp4': 'video/mp4',
@@ -26,10 +27,29 @@ function inferContentType(pathname, assetHeaders) {
 function applySecurityHeaders(headers, cacheControl = MEDIA_CACHE_CONTROL) {
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Strict-Transport-Security', HSTS_VALUE);
+  headers.set('X-Frame-Options', 'DENY');
+  headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  headers.set('Content-Security-Policy', MEDIA_CSP);
+  headers.set('Cross-Origin-Resource-Policy', 'same-origin');
   if (cacheControl) {
     headers.set('Cache-Control', cacheControl);
   }
   return headers;
+}
+
+/**
+ * Wrap a sliced ReadableStream with Cloudflare's FixedLengthStream so 206 responses
+ * emit an explicit Content-Length instead of chunked transfer encoding.
+ * Falls back to returning the ReadableStream directly in Node.js test environments.
+ */
+function wrapWithFixedLength(readable, expectedLength) {
+  if (!readable) return null;
+  if (typeof globalThis.FixedLengthStream === 'function') {
+    const fixed = new globalThis.FixedLengthStream(expectedLength);
+    readable.pipeTo(fixed.writable).catch(() => {});
+    return fixed.readable;
+  }
+  return readable;
 }
 
 export function isMediaPath(pathname) {
@@ -209,6 +229,7 @@ export function createMediaHandler(assetSizes = ASSET_SIZES) {
         const parsed = parseSingleByteRange(rangeHeader, totalSize);
         if (parsed?.unsatisfiable) {
           if (assetResponse.body) await assetResponse.body.cancel();
+          baseHeaders.set('Cache-Control', 'no-store');
           baseHeaders.set('Content-Range', `bytes */${totalSize}`);
           baseHeaders.set('Content-Length', '0');
           return new Response(null, { status: 416, headers: baseHeaders });
@@ -226,7 +247,7 @@ export function createMediaHandler(assetSizes = ASSET_SIZES) {
           }
 
           const slicedBody = assetResponse.body
-            ? createByteRangeStream(assetResponse.body, start, end)
+            ? wrapWithFixedLength(createByteRangeStream(assetResponse.body, start, end), sliceLength)
             : null;
           return new Response(slicedBody, { status: 206, headers: baseHeaders });
         }

@@ -64,15 +64,23 @@ const SIZES = {
 
 const worker = createMediaHandler(SIZES);
 
+function assertSecurityHeaders(res, expectedCacheControl) {
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(res.headers.get('strict-transport-security'), 'max-age=31536000; includeSubDomains');
+  assert.equal(res.headers.get('x-frame-options'), 'DENY');
+  assert.equal(res.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+  assert.equal(res.headers.get('content-security-policy'), "default-src 'none'; frame-ancestors 'none'");
+  assert.equal(res.headers.get('cross-origin-resource-policy'), 'same-origin');
+  assert.equal(res.headers.get('cache-control'), expectedCacheControl);
+}
+
 test('GET full video returns 200 with security headers and Accept-Ranges', async () => {
   const env = makeMockEnv(TEST_FILES);
   const res = await worker.fetch(new Request('https://example.com/videos/demo.mp4'), env);
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('accept-ranges'), 'bytes');
   assert.equal(res.headers.get('content-length'), '10');
-  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
-  assert.equal(res.headers.get('strict-transport-security'), 'max-age=31536000; includeSubDomains');
-  assert.ok(res.headers.get('cache-control'));
+  assertSecurityHeaders(res, 'public, max-age=86400');
   assert.deepEqual(new Uint8Array(await res.arrayBuffer()), SAMPLE_BYTES);
 });
 
@@ -86,6 +94,7 @@ test('GET bytes=0-1 returns 206 with exact 2 bytes and Content-Range', async () 
   assert.equal(res.headers.get('content-range'), 'bytes 0-1/10');
   assert.equal(res.headers.get('content-length'), '2');
   assert.equal(res.headers.get('accept-ranges'), 'bytes');
+  assertSecurityHeaders(res, 'public, max-age=86400');
   assert.deepEqual(new Uint8Array(await res.arrayBuffer()), new Uint8Array([0, 1]));
 });
 
@@ -130,7 +139,7 @@ test('HEAD with Range returns 206 and empty body', async () => {
   assert.equal((await res.arrayBuffer()).byteLength, 0);
 });
 
-test('Unsatisfiable ranges return 416 with Content-Range bytes */N', async () => {
+test('Unsatisfiable ranges return 416 with Content-Range bytes */N and no-store', async () => {
   const env = makeMockEnv(TEST_FILES);
   for (const range of ['bytes=10-12', 'bytes=5-2', 'bytes=-0', 'bytes=0-1,2-3']) {
     const res = await worker.fetch(
@@ -139,6 +148,7 @@ test('Unsatisfiable ranges return 416 with Content-Range bytes */N', async () =>
     );
     assert.equal(res.status, 416, `Expected 416 for ${range}`);
     assert.equal(res.headers.get('content-range'), 'bytes */10');
+    assertSecurityHeaders(res, 'no-store');
   }
 });
 
@@ -164,7 +174,7 @@ test('If-Range matching ETag returns 206; mismatching ETag returns 200 full body
   assert.deepEqual(new Uint8Array(await mismatchRes.arrayBuffer()), SAMPLE_BYTES);
 });
 
-test('Unsupported HTTP methods return 405 with Allow: GET, HEAD', async () => {
+test('Unsupported HTTP methods return 405 with Allow: GET, HEAD and no-store', async () => {
   const env = makeMockEnv(TEST_FILES);
   const res = await worker.fetch(
     new Request('https://example.com/videos/demo.mp4', { method: 'POST' }),
@@ -172,5 +182,44 @@ test('Unsupported HTTP methods return 405 with Allow: GET, HEAD', async () => {
   );
   assert.equal(res.status, 405);
   assert.equal(res.headers.get('allow'), 'GET, HEAD');
-  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  assertSecurityHeaders(res, 'no-store');
+});
+
+test('404 and 400 error responses include security headers and Cache-Control: no-store', async () => {
+  const env = makeMockEnv(TEST_FILES);
+  const notFoundRes = await worker.fetch(new Request('https://example.com/videos/missing.mp4'), env);
+  assert.equal(notFoundRes.status, 404);
+  assertSecurityHeaders(notFoundRes, 'no-store');
+
+  const badReqRes = await worker.fetch(new Request('https://example.com/videos/%E0%A4%A'), env);
+  assert.equal(badReqRes.status, 400);
+  assertSecurityHeaders(badReqRes, 'no-store');
+});
+
+test('206 uses FixedLengthStream when available on globalThis', async () => {
+  const original = globalThis.FixedLengthStream;
+  const seenLengths = [];
+  globalThis.FixedLengthStream = class MockFixedLengthStream extends TransformStream {
+    constructor(len) {
+      super();
+      seenLengths.push(len);
+    }
+  };
+  try {
+    const env = makeMockEnv(TEST_FILES);
+    const res = await worker.fetch(
+      new Request('https://example.com/videos/demo.mp4', { headers: { Range: 'bytes=2-5' } }),
+      env,
+    );
+    assert.equal(res.status, 206);
+    assert.equal(res.headers.get('content-length'), '4');
+    assert.deepEqual(seenLengths, [4]);
+    assert.deepEqual(new Uint8Array(await res.arrayBuffer()), new Uint8Array([2, 3, 4, 5]));
+  } finally {
+    if (original === undefined) {
+      delete globalThis.FixedLengthStream;
+    } else {
+      globalThis.FixedLengthStream = original;
+    }
+  }
 });

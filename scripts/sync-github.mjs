@@ -1,11 +1,13 @@
 /* Scheduled & on-demand GitHub repository + unified registry stack scanner */
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { isBlockedTool, resolveRegistryTool } from '../src/data/toolRegistry.js';
 
 const USERNAME = 'Ruhandash2000';
 const EXCLUDED_REPOS = new Set(['neo-cash-clone', 'ruhan-portfolio', 'ruhandash2000']);
 const MAX_SYNC_PROJECTS = 4;
+const MAX_DESCRIPTION_LEN = 200;
 
 function formatRepoTitle(name) {
   return String(name)
@@ -13,28 +15,65 @@ function formatRepoTitle(name) {
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function safeHttpsUrl(url) {
+export function safeHttpsUrl(url) {
   if (!url || typeof url !== 'string') return null;
   const trimmed = url.trim();
-  return trimmed.startsWith('https://') ? trimmed : null;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
 }
 
-async function fetchJson(url, headers) {
-  const res = await fetch(url, { headers });
+export function safeOwnerRepoUrl(url, owner = USERNAME) {
+  if (!url || typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'https:') return null;
+  if (parsed.hostname.toLowerCase() !== 'github.com') return null;
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) return null;
+  const segments = parsed.pathname.split('/').filter(Boolean);
+  if (segments.length !== 2) return null;
+  if (segments[0].toLowerCase() !== owner.toLowerCase()) return null;
+  if (segments[1] === '.' || segments[1] === '..' || !/^[a-z0-9._-]+$/i.test(segments[1])) {
+    return null;
+  }
+  return `https://github.com/${segments[0]}/${segments[1]}`;
+}
+
+export function limitDescription(desc, maxLen = MAX_DESCRIPTION_LEN) {
+  if (!desc || typeof desc !== 'string') return '';
+  const cleaned = desc
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (cleaned.length <= maxLen) return cleaned;
+  return `${cleaned.slice(0, Math.max(0, maxLen - 1)).trimEnd()}…`;
+}
+
+async function fetchJson(url, headers, fetchImpl = fetch) {
+  const res = await fetchImpl(url, { headers });
   if (!res.ok) throw new Error(`GitHub API ${res.status} for ${url}`);
   return res.json();
 }
 
-async function fetchFileText(owner, repo, filePath, headers) {
-  try {
-    const data = await fetchJson(
-      `https://api.github.com/repos/${owner}/${repo}/contents/${filePath}`,
-      headers,
-    );
-    if (data && data.encoding === 'base64' && typeof data.content === 'string') {
-      return Buffer.from(data.content, 'base64').toString('utf8');
-    }
-  } catch {}
+export async function fetchOptionalFileText(owner, repo, filePath, headers, fetchImpl = fetch) {
+  const url = `https://api.github.com/repos/${owner}/${repo}/contents/${filePath}`;
+  const res = await fetchImpl(url, { headers });
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    throw new Error(`GitHub API ${res.status} for ${url}`);
+  }
+  const data = await res.json();
+  if (data && data.encoding === 'base64' && typeof data.content === 'string') {
+    return Buffer.from(data.content, 'base64').toString('utf8');
+  }
   return null;
 }
 
@@ -88,18 +127,23 @@ function writeUnmatchedSummary(unmatched) {
   }
 }
 
-async function main() {
-  const headers = {
+export async function runSync({
+  fetchImpl = fetch,
+  outPath = path.resolve(process.cwd(), 'src', 'data', 'github-sync.json'),
+  headers: customHeaders = null,
+} = {}) {
+  const headers = customHeaders || {
     Accept: 'application/vnd.github+json',
     'User-Agent': 'ruhan-portfolio-sync',
   };
-  if (process.env.GITHUB_TOKEN) {
+  if (!customHeaders && process.env.GITHUB_TOKEN) {
     headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
   }
 
   const repos = await fetchJson(
     `https://api.github.com/users/${USERNAME}/repos?sort=pushed&direction=desc&per_page=20&type=owner`,
     headers,
+    fetchImpl,
   );
 
   const candidates = repos.filter((r) => {
@@ -135,15 +179,13 @@ async function main() {
       repo.topics.forEach((t) => recordTool(t, addToRepo, unmatched));
     }
 
-    try {
-      const langs = await fetchJson(repo.languages_url, headers);
-      Object.keys(langs).forEach((l) => recordTool(l, addToRepo, unmatched));
-    } catch {}
+    const langs = await fetchJson(repo.languages_url, headers, fetchImpl);
+    Object.keys(langs).forEach((l) => recordTool(l, addToRepo, unmatched));
 
-    const pkgText = await fetchFileText(USERNAME, repo.name, 'package.json', headers);
+    const pkgText = await fetchOptionalFileText(USERNAME, repo.name, 'package.json', headers, fetchImpl);
     extractPackageJsonDeps(pkgText).forEach((d) => recordTool(d, addToRepo, unmatched));
 
-    const reqText = await fetchFileText(USERNAME, repo.name, 'requirements.txt', headers);
+    const reqText = await fetchOptionalFileText(USERNAME, repo.name, 'requirements.txt', headers, fetchImpl);
     extractRequirementsDeps(reqText).forEach((d) => recordTool(d, addToRepo, unmatched));
 
     if (projects.length < MAX_SYNC_PROJECTS) {
@@ -154,9 +196,9 @@ async function main() {
         repoName: repo.name,
         language: repo.language || 'Code',
         updatedAt: repo.pushed_at || repo.updated_at,
-        description: repo.description || '',
+        description: limitDescription(repo.description),
         stack: repoStack.slice(0, 6),
-        href: safeHttpsUrl(repo.html_url),
+        href: safeOwnerRepoUrl(repo.html_url, USERNAME),
         liveUrl: safeHttpsUrl(repo.homepage),
       });
     }
@@ -164,7 +206,6 @@ async function main() {
 
   writeUnmatchedSummary(unmatched);
 
-  const outPath = path.resolve(process.cwd(), 'src', 'data', 'github-sync.json');
   const nextData = {
     projects,
     latestProject: projects[0] || null,
@@ -185,7 +226,7 @@ async function main() {
 
   if (prevData && JSON.stringify(prevData) === JSON.stringify(nextData)) {
     console.log('No semantic changes in GitHub sync data; keeping existing snapshot.');
-    return;
+    return { written: false, data: prevData };
   }
 
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
@@ -195,9 +236,13 @@ async function main() {
   };
   fs.writeFileSync(outPath, `${JSON.stringify(payload, null, 2)}\n`);
   console.log('Synced GitHub portfolio data ->', outPath);
+  return { written: true, data: nextData };
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  runSync().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}
