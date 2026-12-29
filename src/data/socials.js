@@ -21,10 +21,18 @@ export const SOCIAL_PLATFORMS = [
     url: 'https://www.facebook.com/RuhanDibyaDash',
     visible: true,
     screenshot: {
-      src: '/images/socials/facebook.jpg',
-      webp: '/images/socials/facebook.webp',
-      width: 115,
-      height: 2000,
+      light: {
+        src: '/images/socials/facebook.jpg',
+        webp: '/images/socials/facebook.webp',
+        width: 115,
+        height: 2000,
+      },
+      dark: {
+        src: '/images/socials/facebooknew.png',
+        webp: '/images/socials/facebook-dark.webp',
+        width: 374,
+        height: 6879,
+      },
     },
     screenshotAlt: "Ruhan's Facebook profile screenshot",
   },

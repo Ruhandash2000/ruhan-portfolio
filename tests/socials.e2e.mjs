@@ -87,9 +87,8 @@ async function runCase(browser, cfg) {
     lastBeforeOpenY = await page.evaluate(() => Math.round(window.scrollY));
     await trigger.click();
     await page.waitForSelector('dialog.socials-dialog[open]', { timeout: 5000 });
-    await page.waitForSelector('.socials-screenshot', { timeout: 5000 });
     await page.waitForFunction(() => {
-      const img = document.querySelector('.socials-screenshot');
+      const img = Array.from(document.querySelectorAll('.socials-screenshot')).find((el) => getComputedStyle(el).display !== 'none');
       return img && img.complete && img.naturalWidth > 0;
     }, { timeout: 5000 });
     await page.waitForTimeout(260);
@@ -101,7 +100,7 @@ async function runCase(browser, cfg) {
       const phone = document.querySelector('.socials-phone');
       const screen = document.querySelector('.socials-phone__screen');
       const vp = document.querySelector('.socials-phone__viewport');
-      const img = document.querySelector('.socials-screenshot');
+      const img = Array.from(document.querySelectorAll('.socials-screenshot')).find((el) => getComputedStyle(el).display !== 'none');
       const pr = phone?.getBoundingClientRect();
       const sr = screen?.getBoundingClientRect();
       const ir = img?.getBoundingClientRect();

@@ -1,11 +1,11 @@
-/* Screenshot-only monochrome screens inside the compact iPhone mockup */
+/* Screenshot-only monochrome screens inside the compact iPhone mockup (supports single or light/dark pairs) */
 import { useState } from 'react';
 import { safeHttpsUrl } from '../../data/githubSync.js';
 import { ExternalIcon } from './SocialIcons.jsx';
 
 const LOCAL_SOCIAL_IMAGE_RE = /^\/images\/socials\/[a-zA-Z0-9._-]+\.(?:png|jpe?g|webp|avif)$/i;
 
-function normalizeScreenshot(entry) {
+function normalizeSingle(entry) {
   if (!entry) return null;
   if (typeof entry === 'string') {
     return LOCAL_SOCIAL_IMAGE_RE.test(entry) ? { src: entry, webp: null, width: undefined, height: undefined } : null;
@@ -17,6 +17,51 @@ function normalizeScreenshot(entry) {
     return { src: entry.src, webp, width, height };
   }
   return null;
+}
+
+function normalizeScreenshot(entry) {
+  if (!entry) return null;
+  if (typeof entry === 'object' && (entry.light || entry.dark)) {
+    const light = normalizeSingle(entry.light);
+    const dark = normalizeSingle(entry.dark);
+    if (light && dark) return { paired: true, light, dark };
+    return light || dark ? { paired: false, single: light || dark } : null;
+  }
+  const single = normalizeSingle(entry);
+  return single ? { paired: false, single } : null;
+}
+
+function ScreenshotImage({ shot, alt, className = '', onError }) {
+  const cls = `socials-screenshot${className ? ` ${className}` : ''}`;
+  if (shot.webp) {
+    return (
+      <picture>
+        <source srcSet={shot.webp} type="image/webp" />
+        <img
+          className={cls}
+          src={shot.src}
+          alt={alt}
+          width={shot.width}
+          height={shot.height}
+          loading="lazy"
+          decoding="async"
+          onError={onError}
+        />
+      </picture>
+    );
+  }
+  return (
+    <img
+      className={cls}
+      src={shot.src}
+      alt={alt}
+      width={shot.width}
+      height={shot.height}
+      loading="lazy"
+      decoding="async"
+      onError={onError}
+    />
+  );
 }
 
 export function VisitButton({ platform }) {
@@ -40,8 +85,8 @@ export function SocialScreen({ platform }) {
 
   if (!platform) return null;
 
-  const shot = normalizeScreenshot(platform.screenshot);
-  if (!shot || loadFailed) {
+  const parsed = normalizeScreenshot(platform.screenshot);
+  if (!parsed || loadFailed) {
     return (
       <div className="socials-missing">
         <h3 className="socials-missing__name">{platform.label}</h3>
@@ -51,34 +96,32 @@ export function SocialScreen({ platform }) {
 
   const alt = platform.screenshotAlt || `${platform.label} profile screenshot`;
 
-  return (
-    <div className="socials-screenshot-wrap">
-      {shot.webp ? (
-        <picture>
-          <source srcSet={shot.webp} type="image/webp" />
-          <img
-            className="socials-screenshot"
-            src={shot.src}
-            alt={alt}
-            width={shot.width}
-            height={shot.height}
-            loading="lazy"
-            decoding="async"
-            onError={() => setLoadFailed(true)}
-          />
-        </picture>
-      ) : (
-        <img
-          className="socials-screenshot"
-          src={shot.src}
+  if (parsed.paired) {
+    return (
+      <div className="socials-screenshot-wrap">
+        <ScreenshotImage
+          shot={parsed.light}
           alt={alt}
-          width={shot.width}
-          height={shot.height}
-          loading="lazy"
-          decoding="async"
+          className="socials-screenshot--day"
           onError={() => setLoadFailed(true)}
         />
-      )}
+        <ScreenshotImage
+          shot={parsed.dark}
+          alt={alt}
+          className="socials-screenshot--night"
+          onError={() => setLoadFailed(true)}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="socials-screenshot-wrap">
+      <ScreenshotImage
+        shot={parsed.single}
+        alt={alt}
+        onError={() => setLoadFailed(true)}
+      />
     </div>
   );
 }

@@ -150,9 +150,10 @@
     font: 500 11px var(--font-sans);
     text-transform: uppercase;
     letter-spacing: 0.055em;
-    transition: border-color 200ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+    -webkit-tap-highlight-color: transparent;
+    transition: border-color 180ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
   }
-  .menu-toggle:active { transform: scale(0.97); }
+  .menu-toggle:active { transform: scale(0.95); }
   .menu-glyph { display: flex; flex-direction: column; gap: 4px; width: 14px; }
   .menu-glyph i { height: 1.5px; border-radius: 2px; background: currentColor; transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1); }
   .menu-glyph--open i:first-child { transform: translateY(2.75px) rotate(45deg); }
@@ -174,28 +175,50 @@
     display: flex;
     flex-direction: column;
     justify-content: center;
-    padding: 20px 24px max(32px, env(safe-area-inset-bottom, 0px));
+    padding: 20px 20px max(32px, env(safe-area-inset-bottom, 0px));
     background: var(--paper);
     overflow-y: auto;
     animation: slideDownDrawer 220ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   .mobile-nav a {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
     min-height: 64px;
-    padding: 14px 4px;
+    padding: 14px 12px;
     border-bottom: 1px solid var(--line);
+    border-radius: 10px;
     color: var(--ink);
     font-family: var(--serif);
     font-size: clamp(2rem, 8.5vw, 2.8rem);
     line-height: 1.05;
     letter-spacing: -0.025em;
-    transition: opacity 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .mobile-nav a::before {
+    content: '';
+    position: absolute;
+    inset: 3px 0;
+    border-radius: 10px;
+    background: var(--ink);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 140ms ease;
+  }
+  .mobile-nav a:hover::before,
+  .mobile-nav a:focus-visible::before { opacity: 0.06; }
+  .mobile-nav a:active::before { opacity: 0.13; }
+  .mobile-nav a:active { transform: scale(0.985); }
+  .mobile-nav a:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
   }
   .mobile-nav a:last-child { border-bottom: 1px solid var(--line); }
   .mobile-nav a:first-child { border-top: 1px solid var(--line); }
   .mobile-nav__item {
+    position: relative;
     display: inline-flex;
     align-items: baseline;
     gap: 16px;
@@ -208,10 +231,18 @@
     color: var(--muted);
     font-variant-numeric: tabular-nums;
   }
+  .mobile-nav__arrow {
+    position: relative;
+    display: inline-flex;
+    transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .mobile-nav a:hover .mobile-nav__arrow,
+  .mobile-nav a:active .mobile-nav__arrow {
+    transform: translate(3px, -3px);
+  }
   .mobile-nav a.mobile-nav__link--active .mobile-nav__label {
     font-style: italic;
   }
-  .mobile-nav a:active { opacity: 0.65; transform: translateX(4px); }
   @keyframes slideDownDrawer {
     from { opacity: 0; transform: translateY(-8px); }
     to { opacity: 1; transform: translateY(0); }
