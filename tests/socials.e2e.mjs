@@ -1,4 +1,4 @@
-/* Playwright E2E verification for the screenshot-only Socials mini iPhone <dialog> modal */
+/* Playwright E2E verification for real-screenshot Socials mini iPhone <dialog> modal */
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -87,7 +87,12 @@ async function runCase(browser, cfg) {
     lastBeforeOpenY = await page.evaluate(() => Math.round(window.scrollY));
     await trigger.click();
     await page.waitForSelector('dialog.socials-dialog[open]', { timeout: 5000 });
-    await page.waitForTimeout(240);
+    await page.waitForSelector('.socials-screenshot', { timeout: 5000 });
+    await page.waitForFunction(() => {
+      const img = document.querySelector('.socials-screenshot');
+      return img && img.complete && img.naturalWidth > 0;
+    }, { timeout: 5000 });
+    await page.waitForTimeout(260);
 
     const check = await page.evaluate((expected) => {
       const link = document.querySelector('.socials-visit-btn');
@@ -96,14 +101,22 @@ async function runCase(browser, cfg) {
       const phone = document.querySelector('.socials-phone');
       const screen = document.querySelector('.socials-phone__screen');
       const vp = document.querySelector('.socials-phone__viewport');
-      const missingName = document.querySelector('.socials-missing__name')?.textContent || null;
-      const vpImgs = vp ? vp.querySelectorAll('img').length : -1;
+      const img = document.querySelector('.socials-screenshot');
       const pr = phone?.getBoundingClientRect();
       const sr = screen?.getBoundingClientRect();
+      const ir = img?.getBoundingClientRect();
+      const vpr = vp?.getBoundingClientRect();
       const dr = dock?.getBoundingClientRect();
       const cr = closeBtn?.getBoundingClientRect();
       const lr = link?.getBoundingClientRect();
       const ratio = pr && sr ? Number(((sr.width * sr.height) / (pr.width * pr.height)).toFixed(3)) : 0;
+      const filter = img ? getComputedStyle(img).filter : '';
+      const fullWidth = img && vp ? Math.abs(ir.width - vp.clientWidth) <= 2 : false;
+      const topAligned = ir && vpr ? Math.abs(ir.top - vpr.top) <= 2 : false;
+      const maxScroll = vp ? Math.max(0, vp.scrollHeight - vp.clientHeight) : 0;
+      if (vp && maxScroll > 0) vp.scrollTop = Math.min(200, maxScroll);
+      const scrolledTo = vp ? Math.round(vp.scrollTop) : 0;
+      if (vp) vp.scrollTop = 0;
 
       return {
         href: link?.getAttribute('href'),
@@ -111,8 +124,16 @@ async function runCase(browser, cfg) {
         target: link?.getAttribute('target'),
         rel: link?.getAttribute('rel'),
         visitLabel: link?.textContent?.trim() || '',
-        missingName,
-        vpImgs,
+        imgComplete: Boolean(img?.complete && img?.naturalWidth > 0),
+        naturalSize: img ? `${img.naturalWidth}x${img.naturalHeight}` : null,
+        currentSrc: img?.currentSrc ? new URL(img.currentSrc).pathname : null,
+        alt: img?.getAttribute('alt') || '',
+        filter,
+        grayscaleOk: filter.includes('grayscale(1)'),
+        fullWidth,
+        topAligned,
+        canScroll: maxScroll > 0,
+        scrolledTo,
         phoneW: pr ? Math.round(pr.width) : 0,
         phoneH: pr ? Math.round(pr.height) : 0,
         screenToBodyRatio: ratio,
@@ -123,14 +144,14 @@ async function runCase(browser, cfg) {
       };
     }, p);
 
-    await page.screenshot({ path: path.join(OUT_DIR, `socials-clean-${cfg.name}-${p.id}.png`) });
+    await page.screenshot({ path: path.join(OUT_DIR, `socials-real-${cfg.name}-${p.id}.png`) });
 
     if (p.id === 'instagram') {
       await page.locator('.socials-dock-btn[aria-label="View Facebook preview"]').click();
-      await page.waitForTimeout(120);
+      await page.waitForTimeout(150);
       const titleAfterDock = await page.locator('.socials-phone__title').textContent();
       await page.locator('.socials-phone__back').click();
-      await page.waitForTimeout(120);
+      await page.waitForTimeout(150);
       const titleAfterBack1 = await page.locator('.socials-phone__title').textContent();
       await page.locator('.socials-phone__back').click();
       await page.waitForTimeout(150);

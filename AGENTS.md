@@ -4,7 +4,7 @@ Read `PROJECT_MEMORY.md` and `PORTFOLIO_PLAN.md` before changing this project. T
 
 ## User and communication
 
-- The user communicates in Bangla, often written in Latin transliteration. Reply in Bangla unless they ask for another language. Keep code identifiers and technical terms in English.
+- The user often writes in Bangla (sometimes in Latin transliteration). Always reply in English, even when the user writes in Bangla, unless they explicitly ask for another language in that message.
 - The user is a CSE student and wants a creative, personal portfolio based on the supplied monochrome editorial reference.
 - The user says they can do the subjects listed in the four supplied CSE syllabus PDFs. Treat this as the user's self-report, not as a verified assessment.
 - Include React 19, Java, JavaScript, Python, HTML, CSS, Docker Desktop, and Supabase in the working skill inventory.

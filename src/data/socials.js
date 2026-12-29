@@ -1,4 +1,4 @@
-/* Single source of truth for Socials modal platforms (add real screenshots under public/images/socials/) */
+/* Single source of truth for Socials modal platforms (real profile screenshots under public/images/socials/) */
 import { safeHttpsUrl } from './githubSync.js';
 
 export const SOCIAL_PLATFORMS = [
@@ -7,7 +7,12 @@ export const SOCIAL_PLATFORMS = [
     label: 'Instagram',
     url: 'https://www.instagram.com/ruhandibyadash',
     visible: true,
-    screenshot: null,
+    screenshot: {
+      src: '/images/socials/instagram.jpg',
+      webp: '/images/socials/instagram.webp',
+      width: 320,
+      height: 2000,
+    },
     screenshotAlt: "Ruhan's Instagram profile screenshot",
   },
   {
@@ -15,7 +20,12 @@ export const SOCIAL_PLATFORMS = [
     label: 'Facebook',
     url: 'https://www.facebook.com/RuhanDibyaDash',
     visible: true,
-    screenshot: null,
+    screenshot: {
+      src: '/images/socials/facebook.jpg',
+      webp: '/images/socials/facebook.webp',
+      width: 115,
+      height: 2000,
+    },
     screenshotAlt: "Ruhan's Facebook profile screenshot",
   },
   {
@@ -23,7 +33,12 @@ export const SOCIAL_PLATFORMS = [
     label: 'YouTube',
     url: 'https://www.youtube.com/@ruhandashdibya2163',
     visible: true,
-    screenshot: null,
+    screenshot: {
+      src: '/images/socials/youtube.jpg',
+      webp: '/images/socials/youtube.webp',
+      width: 353,
+      height: 1828,
+    },
     screenshotAlt: "Ruhan's YouTube channel screenshot",
   },
   {

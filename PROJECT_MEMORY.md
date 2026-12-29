@@ -18,7 +18,7 @@ Create a creative, student-focused CSE portfolio with the visual character of th
 - The user provided `Ruhandashdibya.ed@gmail.com` as their Gmail; it is linked from the contact section with `mailto:`. The supplied CV gives the full name Ruhan Dash Dibya, and the user specified Ruhan as the public display name. The CV provides Neo Cash AI and portfolio project details, university, academic status, and GitHub repository links. LinkedIn and other public profile URLs are still pending.
 - The user supplied a monochrome/glitch portrait for the hero; it has been copied to `public/images/hero-portrait.png` and is used by the page.
 - Use `Ruhan` as the public display name and Ruhan Dash Dibya where a full name is needed.
-- User-facing conversation should be in Bangla unless the user requests otherwise.
+- Always reply in English, even when the user writes in Bangla, unless the user explicitly asks for another language in that message.
 
 ## Syllabus-based study map
 
