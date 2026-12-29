@@ -192,9 +192,7 @@ export function usePreloaderIconInteraction({
       pointerRef.current = { x: e.clientX, y: e.clientY, active: e.pointerType !== 'touch' };
       spawnRipple(e.clientX, e.clientY, true);
 
-      if (e.pointerType !== 'touch') {
-        audioRef.current?.unlock();
-      }
+      audioRef.current?.unlock();
 
       const sc = refreshStageCenter();
       let bestMatch = null;
@@ -374,6 +372,7 @@ export function usePreloaderIconInteraction({
     heldBrand,
     autoSnap,
     spiralReleasedIcon,
+    applyHeldPosition,
     handlePointerDown,
     handlePointerMove,
     handlePointerUp,

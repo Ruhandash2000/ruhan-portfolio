@@ -23,6 +23,12 @@ export function ProjectDemoVideo({
   const posterBase = poster ? poster.replace(/\.(png|jpe?g|webp|avif)$/i, '') : '';
 
   useEffect(() => {
+    if (containerRef.current && posterWidth > 0 && posterHeight > 0) {
+      containerRef.current.style.setProperty('--video-ratio', `${posterWidth} / ${posterHeight}`);
+    }
+  }, [posterWidth, posterHeight]);
+
+  useEffect(() => {
     setHasFrame(false);
     const video = videoRef.current;
     if (!video || typeof video.requestVideoFrameCallback !== 'function') return undefined;

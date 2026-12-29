@@ -129,22 +129,22 @@ function App() {
   }, []);
 
   useEffect(() => {
+    audioManager.probeAutoplay();
     const tryStart = (event) => {
       if (postExitGuardRef.current) return;
-      if (
-        event.target instanceof Element &&
-        (event.target.closest('.audio-dock') || event.target.closest('.preloader'))
-      ) {
+      if (event.target instanceof Element && event.target.closest('.audio-dock')) {
         return;
       }
       if (!audioManager.getState().playing) {
         audioManager.unlockAndPlay();
       }
     };
-    window.addEventListener('pointerdown', tryStart, { passive: true });
+    window.addEventListener('pointerup', tryStart, { passive: true });
+    window.addEventListener('click', tryStart, { passive: true });
     window.addEventListener('keydown', tryStart, { passive: true });
     return () => {
-      window.removeEventListener('pointerdown', tryStart);
+      window.removeEventListener('pointerup', tryStart);
+      window.removeEventListener('click', tryStart);
       window.removeEventListener('keydown', tryStart);
     };
   }, []);

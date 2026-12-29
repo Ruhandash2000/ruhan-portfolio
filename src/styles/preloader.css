@@ -94,6 +94,7 @@
 .preloader__icons {
   position: absolute;
   inset: 0;
+  z-index: 2;
   display: grid;
   place-items: center;
   pointer-events: none;
@@ -223,7 +224,7 @@
 
 .preloader__badge-lift {
   position: relative;
-  z-index: 3;
+  z-index: 5;
   display: grid;
   place-items: center;
 }
@@ -231,7 +232,7 @@
 /* Badge: translucent fill instead of backdrop-filter for 60/120fps performance */
 .preloader__badge {
   position: relative;
-  z-index: 3;
+  z-index: 5;
   display: grid;
   place-items: center;
   width: 118px;

@@ -39,6 +39,7 @@ export function usePreloaderProgress({
   wakeLoop,
   onAutoSnapRef,
   onEarlyReleaseIconRef,
+  onTickHoldRef,
   setVisible,
 }) {
   // 'entering' | 'lifting' | 'vacuuming' | 'holding' | 'releasing' | 'exiting'
@@ -409,6 +410,9 @@ export function usePreloaderProgress({
         smoothedPower += (targetPower - smoothedPower) * 0.18;
         suctionPowerRef.current = reducedMotion ? 0 : smoothedPower;
         audioRef.current?.setSuctionPower(smoothedPower);
+        if (!reducedMotion) {
+          onTickHoldRef?.current?.();
+        }
         wakeLoop();
 
         const brandOpacity = reducedMotion ? 1 : Math.min(1, holdElapsed / BRAND_FADE_MS);
@@ -504,6 +508,7 @@ export function usePreloaderProgress({
     iconAnimsRef,
     onAutoSnapRef,
     onEarlyReleaseIconRef,
+    onTickHoldRef,
     orbitalIcons,
     ripplesRef,
     setPhaseSync,

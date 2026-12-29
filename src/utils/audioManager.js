@@ -1,8 +1,10 @@
-/* Centralized 9-track sequential AudioManager: zero overlapping playback, smooth fade-out -> fade-in, 20% default volume */
+/* Centralized 9-track AudioManager: single reused HTMLAudioElement through GainNode on shared AudioContext */
+import { getSharedAudioContext, probeSharedAudioContext, unlockSharedAudioContext } from './sharedAudioContext.js';
 
 const STORAGE_KEY = 'ruhan-audio-prefs';
+const LOADER_MUSIC_VOLUME = 0.06;
 
-/* Exact 9 tracks in public/Music/ (including 3 CC-BY 4.0 tracks) with ffmpeg-analyzed loopStart & loopEnd timestamps */
+/* Exact 9 tracks in public/Music/ (including 3 CC-BY 4.0 tracks) with analyzed loopStart & loopEnd timestamps */
 export const TRACK_POOL = [
   {
     src: '/Music/Louie%20Zong%20-%20Ghost%20Duet.m4a',
@@ -83,8 +85,7 @@ function savePrefs(prefs) {
 
 function createAudioManager() {
   const listeners = new Set();
-  const trackCache = new Map();
-  const recentSrcs = []; // Keeps last 4 played tracks so no song repeats across 3-4 consecutive steps
+  const recentSrcs = []; // Last 4 played tracks so no song repeats across consecutive steps
   const phaseTracks = new Map(); // phase -> track
 
   let state = {
@@ -95,26 +96,131 @@ function createAudioManager() {
     unavailable: false,
   };
 
-  let activeAudio = null;
+  let audioEl = null;
+  let mediaSource = null;
+  let musicGain = null;
+  let ctxRef = null;
   let activeTrack = null;
+
   let hasUserGesture = false;
-  let fadeRaf = 0;
-  let duckRaf = 0;
-  let duckTimer = 0;
+  let probeStarted = false;
+  let loaderActive = true;
+  let loaderEffectActive = false;
   let duckFactor = 1;
+  let duckTimer = 0;
+  let fadeTimer = 0;
   let transitionSeq = 0;
 
   const notify = () => {
     listeners.forEach((fn) => fn({ ...state }));
   };
 
-  const pauseAllExcept = (keepEl = null) => {
-    trackCache.forEach((el) => {
-      if (el !== keepEl) {
-        el.volume = 0;
-        if (!el.paused) el.pause();
+  const targetGain = () => {
+    if (!state.enabled || state.muted || loaderEffectActive) return 0;
+    const base = loaderActive ? Math.min(state.volume, LOADER_MUSIC_VOLUME) : state.volume;
+    return Math.max(0, Math.min(1, base * duckFactor));
+  };
+
+  const clearFadeTimer = () => {
+    if (fadeTimer) {
+      window.clearTimeout(fadeTimer);
+      fadeTimer = 0;
+    }
+  };
+
+  const rampGain = (toValue, durationSec = 0.25, onDone = null) => {
+    clearFadeTimer();
+    const safeTo = Math.max(0, Math.min(1, toValue));
+    if (!musicGain || !ctxRef) {
+      if (onDone) onDone();
+      return;
+    }
+    try {
+      const now = ctxRef.currentTime;
+      const g = musicGain.gain;
+      g.cancelScheduledValues(now);
+      g.setValueAtTime(Math.max(0, Math.min(1, g.value)), now);
+      if (durationSec <= 0.01) {
+        g.setValueAtTime(safeTo, now);
+      } else {
+        g.linearRampToValueAtTime(safeTo, now + durationSec);
+      }
+    } catch {}
+    if (onDone) {
+      fadeTimer = window.setTimeout(() => {
+        fadeTimer = 0;
+        onDone();
+      }, Math.max(15, Math.round(durationSec * 1000) + 20));
+    }
+  };
+
+  const recoverPlayback = () => {
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (!state.enabled || state.muted || !state.playing) return;
+    if (ctxRef && (ctxRef.state === 'suspended' || ctxRef.state === 'interrupted')) {
+      ctxRef.resume().catch(() => {});
+    }
+    if (audioEl && activeTrack && audioEl.paused) {
+      audioEl.play().catch(() => {});
+    }
+    rampGain(targetGain(), 0.22);
+  };
+
+  const ensureAudioGraph = () => {
+    if (audioEl && musicGain && ctxRef) return true;
+    const ctx = getSharedAudioContext(true);
+    if (!ctx) return false;
+
+    const el = new Audio();
+    el.preload = 'none';
+    el.loop = true;
+    el.volume = 1; // All volume, fades, and ducking happen on the GainNode
+
+    el.addEventListener('loadedmetadata', () => {
+      if (activeTrack?.loopStart && el.currentTime < activeTrack.loopStart) {
+        try {
+          el.currentTime = activeTrack.loopStart;
+        } catch {}
       }
     });
+
+    el.addEventListener('timeupdate', () => {
+      if (activeTrack?.loopEnd && el.currentTime >= activeTrack.loopEnd) {
+        try {
+          el.currentTime = activeTrack.loopStart || 0;
+        } catch {}
+      }
+    });
+
+    el.addEventListener('error', () => {
+      if (activeTrack) {
+        phaseTracks.delete(state.phase);
+        activeTrack = null;
+        state = { ...state, playing: false };
+        notify();
+      }
+    });
+
+    const source = ctx.createMediaElementSource(el);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, ctx.currentTime);
+    source.connect(gain);
+    gain.connect(ctx.destination);
+
+    ctx.addEventListener('statechange', () => {
+      if (ctx.state === 'running' && state.enabled && !state.muted && state.playing && !document.hidden) {
+        if (el.paused && activeTrack) {
+          el.play().catch(() => {});
+        }
+        rampGain(targetGain(), 0.2);
+      }
+    });
+
+    ctxRef = ctx;
+    audioEl = el;
+    mediaSource = source;
+    musicGain = gain;
+    return true;
   };
 
   const pickNonRepeatingTrack = (phase) => {
@@ -130,107 +236,27 @@ function createAudioManager() {
     return chosen;
   };
 
-  const getOrCreateAudio = (track) => {
-    if (trackCache.has(track.src)) return trackCache.get(track.src);
-    const el = new Audio();
-    el.preload = 'none';
-    el.src = track.src;
-    el.loop = true;
-    el.volume = 0;
-
-    el.addEventListener('loadedmetadata', () => {
-      if (track.loopStart && el.currentTime < track.loopStart) {
-        try {
-          el.currentTime = track.loopStart;
-        } catch {}
-      }
-    });
-
-    el.addEventListener('timeupdate', () => {
-      if (track.loopEnd && el.currentTime >= track.loopEnd) {
-        el.currentTime = track.loopStart || 0;
-      }
-    });
-
-    el.addEventListener('error', () => {
-      if (activeTrack?.src === track.src) {
-        phaseTracks.delete(state.phase);
-        activeAudio = null;
-        activeTrack = null;
-        state = { ...state, playing: false };
-        notify();
-      }
-    });
-
-    trackCache.set(track.src, el);
-    return el;
-  };
-
-  const targetVolume = () => (state.enabled && !state.muted ? state.volume * duckFactor : 0);
-
-  const animateDuck = (toFactor, durationMs = 260) => {
-    if (duckRaf) window.cancelAnimationFrame(duckRaf);
-    const fromFactor = duckFactor;
-    if (Math.abs(toFactor - fromFactor) < 0.005 || durationMs <= 0) {
-      duckFactor = toFactor;
-      if (activeAudio && !activeAudio.paused && !fadeRaf) {
-        activeAudio.volume = targetVolume();
-      }
-      return;
-    }
-
-    const start = performance.now();
-    const step = (now) => {
-      const p = Math.min(1, (now - start) / durationMs);
-      const eased = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
-      duckFactor = fromFactor + (toFactor - fromFactor) * eased;
-      if (activeAudio && !activeAudio.paused && !fadeRaf) {
-        activeAudio.volume = targetVolume();
-      }
-      if (p < 1) {
-        duckRaf = window.requestAnimationFrame(step);
-      } else {
-        duckRaf = 0;
-      }
-    };
-    duckRaf = window.requestAnimationFrame(step);
-  };
-
-  /* Smoothly dip background music to 50% (without altering the 20% UI slider) then restore to 100% */
+  /* Smoothly dip background music (e.g., to 50% for piano hover) then restore on the GainNode */
   const setDuck = (active, factor = 0.5, durationMs = 240) => {
     window.clearTimeout(duckTimer);
-    animateDuck(active ? factor : 1, durationMs);
+    duckFactor = active ? factor : 1;
+    if (musicGain && state.playing && !fadeTimer) {
+      rampGain(targetGain(), durationMs / 1000);
+    }
   };
 
   const pulseDuck = (factor = 0.5, downMs = 160, holdMs = 360, upMs = 420) => {
     window.clearTimeout(duckTimer);
-    animateDuck(factor, downMs);
-    duckTimer = window.setTimeout(() => {
-      animateDuck(1, upMs);
-    }, downMs + holdMs);
-  };
-
-  const animateVolume = (el, fromVol, toVol, durationMs, onDone) => {
-    if (fadeRaf) window.cancelAnimationFrame(fadeRaf);
-    if (!el || durationMs <= 0) {
-      if (el) el.volume = Math.max(0, Math.min(1, toVol));
-      if (onDone) onDone();
-      return;
+    duckFactor = factor;
+    if (musicGain && state.playing) {
+      rampGain(targetGain(), downMs / 1000);
     }
-
-    const start = performance.now();
-    const step = (now) => {
-      const p = Math.min(1, (now - start) / durationMs);
-      const eased = p * (2 - p); // Smooth quadratic ease-out
-      el.volume = Math.max(0, Math.min(1, fromVol + (toVol - fromVol) * eased));
-      if (p < 1) {
-        fadeRaf = window.requestAnimationFrame(step);
-      } else {
-        fadeRaf = 0;
-        if (onDone) onDone();
+    duckTimer = window.setTimeout(() => {
+      duckFactor = 1;
+      if (musicGain && state.playing) {
+        rampGain(targetGain(), upMs / 1000);
       }
-    };
-    fadeRaf = window.requestAnimationFrame(step);
+    }, downMs + holdMs);
   };
 
   const playPhase = (phase) => {
@@ -239,75 +265,68 @@ function createAudioManager() {
     state = { ...state, phase, label: track.label };
 
     if (!hasUserGesture || !state.enabled || state.muted) {
-      if (fadeRaf) window.cancelAnimationFrame(fadeRaf);
-      pauseAllExcept(null);
-      activeAudio = null;
-      activeTrack = null;
+      clearFadeTimer();
+      rampGain(0, 0.12, () => {
+        if (audioEl && !audioEl.paused) audioEl.pause();
+      });
       state = { ...state, playing: false };
       notify();
       return;
     }
 
-    const nextEl = getOrCreateAudio(track);
-    nextEl.preload = 'auto';
+    if (!ensureAudioGraph() || !audioEl || !ctxRef) return;
 
-    /* Same track is already playing cleanly: ensure no others are playing */
-    if (activeAudio === nextEl && !nextEl.paused) {
-      pauseAllExcept(nextEl);
-      nextEl.volume = targetVolume();
+    if (ctxRef.state === 'suspended' || ctxRef.state === 'interrupted') {
+      ctxRef.resume().catch(() => {});
+    }
+
+    /* Same track is already loaded and playing: just sync gain */
+    if (activeTrack?.src === track.src && !audioEl.paused) {
       state = { ...state, playing: true };
+      rampGain(targetGain(), 0.25);
       notify();
       return;
     }
 
-    const prevEl = activeAudio && !activeAudio.paused ? activeAudio : null;
-    pauseAllExcept(prevEl);
-
     const startNext = () => {
       if (seq !== transitionSeq) return;
-      pauseAllExcept(null);
+      if (!state.enabled || state.muted) return;
 
-      if (track.loopStart && nextEl.currentTime < track.loopStart) {
+      activeTrack = track;
+      audioEl.preload = 'auto';
+      if (audioEl.getAttribute('src') !== track.src) {
+        audioEl.setAttribute('src', track.src);
+        audioEl.load();
+      }
+      if (track.loopStart && audioEl.currentTime < track.loopStart) {
         try {
-          nextEl.currentTime = track.loopStart;
+          audioEl.currentTime = track.loopStart;
         } catch {}
       }
 
-      nextEl.volume = 0;
-      activeAudio = nextEl;
-      activeTrack = track;
-
-      const playPromise = nextEl.play();
+      rampGain(0, 0);
+      const playPromise = audioEl.play();
       if (playPromise && typeof playPromise.then === 'function') {
         playPromise
           .then(() => {
-            if (seq !== transitionSeq) {
-              nextEl.pause();
-              nextEl.volume = 0;
-              return;
-            }
-            pauseAllExcept(nextEl);
+            if (seq !== transitionSeq) return;
             state = { ...state, playing: true, unavailable: false };
-            animateVolume(nextEl, 0, targetVolume(), 380);
+            rampGain(targetGain(), 0.38);
             notify();
           })
           .catch(() => {
             if (seq !== transitionSeq) return;
-            nextEl.pause();
-            nextEl.volume = 0;
-            activeAudio = null;
-            activeTrack = null;
             state = { ...state, playing: false };
             notify();
           });
       }
     };
 
-    /* Sequential transition: smoothly fade out current track and stop it BEFORE starting next track */
-    if (prevEl && prevEl !== nextEl) {
-      animateVolume(prevEl, prevEl.volume, 0, 280, () => {
-        prevEl.pause();
-        prevEl.volume = 0;
+    /* Sequential transition: fade out current track and pause BEFORE swapping src (zero overlap) */
+    if (activeTrack && !audioEl.paused) {
+      rampGain(0, 0.26, () => {
+        if (seq !== transitionSeq) return;
+        audioEl.pause();
         startNext();
       });
     } else {
@@ -315,25 +334,61 @@ function createAudioManager() {
     }
   };
 
-  const setContext = ({ theme }) => {
+  const setContext = ({ theme, isLoading }) => {
+    const wasLoading = loaderActive;
+    loaderActive = Boolean(isLoading);
     const nextPhase = theme === 'dark' ? 'night' : 'day';
     const changed = nextPhase !== state.phase;
+
     if (changed) {
       if (phaseTracks.has(nextPhase)) {
         phaseTracks.delete(nextPhase);
       }
       playPhase(nextPhase);
+      return;
+    }
+
+    if (wasLoading && !loaderActive && hasUserGesture && state.enabled && !state.muted) {
+      if (audioEl && activeTrack && !audioEl.paused) {
+        rampGain(targetGain(), 0.42);
+      } else {
+        playPhase(state.phase);
+      }
     }
   };
 
-  const unlockAndPlay = () => {
+  const setLoaderEffectActive = (active) => {
+    const next = Boolean(active);
+    if (next === loaderEffectActive) return;
+    loaderEffectActive = next;
+    if (musicGain && state.playing) {
+      rampGain(targetGain(), 0.08);
+    }
+  };
+
+  /* On load, probe the shared AudioContext (<= 250 ms). If running and unmuted, start one track immediately */
+  const probeAutoplay = async () => {
+    if (!state.enabled || state.muted || hasUserGesture || probeStarted) return;
+    probeStarted = true;
+    const allowed = await probeSharedAudioContext(250);
+    if (!allowed || hasUserGesture || !state.enabled || state.muted) return;
     hasUserGesture = true;
+    playPhase(state.phase);
+  };
+
+  const unlockAndPlay = () => {
     if (!state.enabled || state.muted) return;
-    if (activeAudio && !activeAudio.paused) return;
+    unlockSharedAudioContext();
+    hasUserGesture = true;
+    if (audioEl && activeTrack && !audioEl.paused) {
+      recoverPlayback();
+      return;
+    }
     playPhase(state.phase);
   };
 
   const togglePlay = () => {
+    unlockSharedAudioContext();
     hasUserGesture = true;
     if (!state.enabled || state.muted || !state.playing) {
       state = { ...state, enabled: true, muted: false };
@@ -341,15 +396,13 @@ function createAudioManager() {
       playPhase(state.phase);
     } else {
       transitionSeq += 1;
+      clearFadeTimer();
       state = { ...state, muted: true, playing: false };
       savePrefs({ enabled: state.enabled, muted: state.muted, volume: state.volume });
-      const current = activeAudio;
-      if (current && !current.paused) {
-        animateVolume(current, current.volume, 0, 240, () => {
-          pauseAllExcept(null);
+      if (audioEl && !audioEl.paused) {
+        rampGain(0, 0.22, () => {
+          if (audioEl && state.muted) audioEl.pause();
         });
-      } else {
-        pauseAllExcept(null);
       }
       notify();
     }
@@ -357,27 +410,39 @@ function createAudioManager() {
 
   const setVolume = (vol) => {
     const nextVol = Math.min(1, Math.max(0, Number(vol)));
-    if (nextVol > 0) hasUserGesture = true;
+    if (nextVol > 0) {
+      unlockSharedAudioContext();
+      hasUserGesture = true;
+    }
     state = { ...state, volume: nextVol, muted: nextVol === 0, enabled: true };
     savePrefs({ enabled: state.enabled, muted: state.muted, volume: state.volume });
-    if (activeAudio && !activeAudio.paused) {
-      activeAudio.volume = targetVolume();
+    if (audioEl && activeTrack && !audioEl.paused && nextVol > 0) {
+      rampGain(targetGain(), 0.08);
     } else if (nextVol > 0) {
       playPhase(state.phase);
       return;
+    } else if (audioEl && !audioEl.paused) {
+      rampGain(0, 0.12, () => {
+        if (audioEl && state.muted) audioEl.pause();
+      });
     }
     notify();
   };
 
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
-      if (!activeAudio) return;
+      if (!audioEl) return;
       if (document.hidden) {
-        activeAudio.pause();
-      } else if (state.enabled && !state.muted && state.playing) {
-        activeAudio.play().catch(() => {});
+        audioEl.pause();
+      } else {
+        recoverPlayback();
       }
     });
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pageshow', recoverPlayback);
+    window.addEventListener('focus', recoverPlayback);
   }
 
   return {
@@ -388,6 +453,8 @@ function createAudioManager() {
       return () => listeners.delete(fn);
     },
     setContext,
+    setLoaderEffectActive,
+    probeAutoplay,
     unlockAndPlay,
     togglePlay,
     setVolume,

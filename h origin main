@@ -1,0 +1,13 @@
+[33mcommit 37fac04a2574dd9b1bb72e9a2f900daf76afc9d4[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m)[m
+Author: Ruhandash2000 <ruhandashdibya.ed@gmail.com>
+Date:   Mon Dec 28 19:12:33 2026 +0600
+
+    chore(security): harden worker media headers, FixedLengthStream, sync error handling, and fixture guard
+
+ package.json                 |   3 [32m+[m[31m-[m
+ scripts/sync-github.mjs      | 107 [32m+++++++++++++++++++++[m[31m---------[m
+ scripts/sync-github.test.mjs | 154 [32m+++++++++++++++++++++++++++++++++++++++++++[m
+ src/data/githubSync.js       |   6 [32m+[m[31m-[m
+ worker/index.js              |  23 [32m++++++[m[31m-[m
+ worker/index.test.js         |  61 [32m+++++++++++++++[m[31m--[m
+ 6 files changed, 314 insertions(+), 40 deletions(-)

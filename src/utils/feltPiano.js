@@ -116,7 +116,7 @@ export function playFeltPianoNote({
   if (!ctx || ctx.state !== 'running') return null;
 
   const volScale = getUiVolumeScale();
-  const safeLevel = Math.min(0.24, Math.max(0.001, level * Math.min(1.5, volScale * 2.4)));
+  const safeLevel = Math.min(0.34, Math.max(0.001, level * Math.min(1.6, Math.sqrt(volScale) * 2.2)));
   const startAt = typeof when === 'number' ? Math.max(ctx.currentTime, when) : ctx.currentTime;
   const out = destination || getSharedMasterBus(ctx);
 

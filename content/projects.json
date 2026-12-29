@@ -1,0 +1,38 @@
+[
+  {
+    "slug": "neo-cash-ai",
+    "order": 1,
+    "type": "SOLO PROJECT · SEP 2025 – PRESENT",
+    "title": "Neo Cash AI",
+    "description": "A cashless campus finance app built solo — handling student admission checks, admin approvals, role-based access, wallets, fee workflows, and partial-payment tracking.",
+    "note": "The in-app AI help chat is currently a prototype; live model integration is next.",
+    "stack": [
+      "React 19",
+      "TypeScript",
+      "TanStack Start/Router",
+      "Supabase",
+      "React Query",
+      "Figma"
+    ],
+    "repo": "https://github.com/Ruhandash2000/neo-cash-clone",
+    "video": true,
+    "alt": "Neo Cash AI animated presentation walkthrough"
+  },
+  {
+    "slug": "personal-portfolio",
+    "order": 2,
+    "type": "PERSONAL BUILD",
+    "title": "Personal Portfolio",
+    "description": "This site — designed and coded from scratch in React 19 and custom CSS with a monochrome editorial grid, lamp-switched day/night themes, and responsive layouts.",
+    "stack": [
+      "React 19",
+      "JavaScript",
+      "Vite 6",
+      "HTML5",
+      "CSS3"
+    ],
+    "repo": "https://github.com/Ruhandash2000/ruhan-portfolio",
+    "video": true,
+    "alt": "Personal Portfolio day and night mode animated walkthrough"
+  }
+]

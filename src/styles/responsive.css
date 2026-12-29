@@ -26,6 +26,12 @@
   .tool-card h3 { font-size: clamp(var(--text-base), 2.1vw, var(--text-lg)); }
   .tag { font-size: 11px; padding: 5px 8px; }
   .dip-feature { padding: 30px 4%; gap: 28px; }
+  .project-grid--three .project-info__meta,
+  .project-grid--four .project-info__meta {
+    align-items: flex-start;
+    line-height: 1.5;
+    min-height: 3em;
+  }
 }
 
 /* Phone (max-width: 600px): editorial RUHAN masthead hero + polished mobile sections */
@@ -288,6 +294,10 @@
     color: var(--muted);
     z-index: 3;
   }
+  .hero-word-mask.hero-word--im {
+    padding-inline: 0.22em;
+    margin-inline: -0.22em;
+  }
   .hero-word--name {
     grid-row: 2;
     justify-self: center;
@@ -494,46 +504,20 @@
   .tool-card--open .tool-card__body { display: block; }
   .tool-card__body .tag { min-height: 44px; font-size: 11px; padding: 8px 12px; }
   .tag__label { font-size: 11px; }
-  /* Monochrome restraint for mobile wave, hover & active states */
-  .tag--interactive:hover,
-  .tag--interactive:active,
-  .tag--interactive.is-popped {
-    transform: none;
-    background: var(--ink);
-    color: var(--paper);
-    border-color: var(--ink);
-    box-shadow: none;
-    z-index: 1;
-  }
-  .tag__sheen,
-  .tag__icon {
-    display: none;
-  }
   .foundation-strip { grid-template-columns: 1fr; gap: 8px; padding-top: 18px; }
   .foundation-strip__label { font-size: 11px; }
   .foundation-list { gap: 6px; }
   .foundation-list li { min-height: 44px; display: inline-flex; align-items: center; font-size: 12px; padding: 6px 12px; }
-  .foundation-list li::after { display: none; }
-  .foundation-list li:hover,
-  .foundation-list li:active,
-  .foundation-list li.is-popped {
-    transform: none;
-    background: var(--ink);
-    color: var(--paper);
-    border-color: var(--ink);
-    box-shadow: none;
-  }
 
-  /* Work: first project featured, rest compact; card 03 natural height, aligned to 16px edges */
+  /* Work: videos keep their exact native aspect ratio (zero gaps or half-cuts); card 03 natural height */
   .project-grid,
   .project-grid--three,
   .project-grid--four {
     grid-template-columns: 1fr;
     gap: 22px;
   }
-  .project-art { aspect-ratio: 16 / 10; }
-  .project-card:not(:first-child) .project-art:not(.project-art--specimen) {
-    aspect-ratio: 2 / 1;
+  .project-art--video {
+    aspect-ratio: var(--video-ratio, 16 / 10);
   }
   .project-art--specimen {
     display: block;
@@ -635,23 +619,13 @@
   .dip-feature__copy p { margin: 0; max-width: 100%; }
   .dip-kernel { align-items: flex-start; margin: 0; }
   .dip-kernel__label { font-size: 11px; }
-  .dip-kernel__cell--active { animation: none; }
-  .dip-kernel__cell:hover,
-  .dip-kernel__cell:active,
-  .dip-kernel__cell.is-popped {
-    transform: none;
-    background: #f4f4f0;
-    color: #161715;
-    border-color: #f4f4f0;
-    box-shadow: none;
-  }
 
   /* Contact: full-width primary button, other two side-by-side */
   .contact-section { grid-template-columns: 1fr; gap: 16px; min-height: auto; padding: 32px 0 28px; }
   .contact-heading h2 { font-size: clamp(var(--text-3xl), 10.5vw, var(--text-4xl)); }
   .contact-actions {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1.55fr 1fr;
     gap: 10px;
     width: 100%;
   }
@@ -667,6 +641,7 @@
     justify-content: center;
     padding: 10px 12px;
     font-size: 11px;
+    white-space: nowrap;
   }
   .contact-side { justify-self: start; text-align: left; font-size: 11px; }
 
@@ -936,24 +911,6 @@
   }
   .site-footer { padding: 28px 0 max(20px, env(safe-area-inset-bottom, 0px)); }
   .footer-bottom { padding-right: 0; }
-  .tag--interactive:hover,
-  .tag--interactive:active,
-  .tag--interactive.is-popped,
-  .foundation-list li:hover,
-  .foundation-list li:active,
-  .foundation-list li.is-popped {
-    transform: none;
-    background: var(--ink);
-    color: var(--paper);
-    border-color: var(--ink);
-    box-shadow: none;
-  }
-  .tag__sheen,
-  .tag__icon,
-  .foundation-list li::after {
-    display: none;
-  }
-  .dip-kernel__cell--active { animation: none; }
 }
 
 @media (pointer: coarse) {

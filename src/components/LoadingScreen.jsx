@@ -38,6 +38,7 @@ export function LoadingScreen({
   const iconAnimsRef = useRef(new Map());
   const onAutoSnapRef = useRef(null);
   const onEarlyReleaseIconRef = useRef(null);
+  const onTickHoldRef = useRef(null);
   const pointerRef = useRef({ x: -999, y: -999, active: false });
   const suctionPowerRef = useRef(0);
   const vortexCenterRef = useRef({ x: 0, y: 0, initialized: false });
@@ -95,6 +96,7 @@ export function LoadingScreen({
     wakeLoop,
     onAutoSnapRef,
     onEarlyReleaseIconRef,
+    onTickHoldRef,
     setVisible,
   });
 
@@ -103,6 +105,7 @@ export function LoadingScreen({
     heldBrand,
     autoSnap,
     spiralReleasedIcon,
+    applyHeldPosition,
     handlePointerDown,
     handlePointerMove,
     handlePointerUp,
@@ -128,6 +131,7 @@ export function LoadingScreen({
 
   onAutoSnapRef.current = autoSnap;
   onEarlyReleaseIconRef.current = spiralReleasedIcon;
+  onTickHoldRef.current = applyHeldPosition;
 
   const setToolRef = useCallback(
     (name) => (el) => {
