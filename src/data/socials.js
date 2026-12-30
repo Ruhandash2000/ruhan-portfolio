@@ -7,8 +7,12 @@ export const SOCIAL_PLATFORMS = [
     label: 'Instagram',
     url: 'https://www.instagram.com/ruhandibyadash',
     visible: true,
-    // Cleared until a clean visitor-view capture is provided (previous capture showed Edit profile / Ad tools / Insights)
-    screenshot: null,
+    screenshot: {
+      src: '/images/socials/instagram.jpg',
+      webp: '/images/socials/instagram.webp',
+      width: 320,
+      height: 2000,
+    },
     screenshotAlt: "Ruhan's Instagram profile screenshot",
   },
   {
@@ -16,12 +20,11 @@ export const SOCIAL_PLATFORMS = [
     label: 'Facebook',
     url: 'https://www.facebook.com/RuhanDibyaDash',
     visible: true,
-    // Single consistent visitor-view capture across both themes (facebooknew.png/facebook-dark showed "Exit view as" owner banner)
     screenshot: {
       src: '/images/socials/facebook.jpg',
       webp: '/images/socials/facebook.webp',
-      width: 115,
-      height: 2000,
+      width: 374,
+      height: 6879,
     },
     screenshotAlt: "Ruhan's Facebook profile screenshot",
   },
