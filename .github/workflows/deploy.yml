@@ -1,4 +1,4 @@
-name: Verify & Manual Deploy
+name: Verify
 
 on:
   push:
@@ -55,45 +55,3 @@ jobs:
             sleep 1
           done
           node scripts/verify-endpoints.mjs http://127.0.0.1:8787
-
-  deploy:
-    needs: [verify]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    environment: production
-    concurrency:
-      group: production-deploy
-      cancel-in-progress: false
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          ref: ${{ github.sha }}
-
-      - name: Setup Node.js
-        uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
-        with:
-          node-version: '22'
-          cache: npm
-
-      - name: Install & build
-        run: |
-          npm ci
-          npm run build
-
-      - name: Deploy to Cloudflare Workers with rollback on verification failure
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          PREV_VERSION=$(npx wrangler versions list --json | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); console.log(d?.[0]?.id || '');" || true)
-          npx wrangler deploy
-          if ! node scripts/verify-endpoints.mjs https://ruhan-portfolio.sp2khb.workers.dev; then
-            echo "Live verification failed! Rolling back..."
-            if [ -n "$PREV_VERSION" ]; then
-              npx wrangler rollback "$PREV_VERSION" --yes || npx wrangler rollback --yes
-            else
-              npx wrangler rollback --yes
-            fi
-            exit 1
-          fi
