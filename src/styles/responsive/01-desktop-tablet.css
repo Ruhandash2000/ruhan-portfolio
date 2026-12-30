@@ -1,0 +1,50 @@
+/* 04. Responsive breakpoints (Desktop >=1200, Tablet 601-1100, Phone <=600, Landscape phone) & reduced motion */
+@media (min-width: 1200px) {
+  .hero-stage { min-height: clamp(640px, 76vh, 740px); }
+  .hero-portrait { height: min(92%, 680px); }
+}
+
+/* Tablet keeps the desktop multi-column layout and desktop hero sizing formulas. */
+@media (min-width: 601px) and (max-width: 1100px) {
+  .site-shell { padding: 0 20px; }
+  .hero-stage {
+    --hero-clearance: clamp(18px, 3vw, 34px);
+    min-height: min(64vw, 660px);
+    padding-top: 44px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: 1fr 1fr 1fr;
+  }
+  .hero-title { font-size: clamp(var(--text-4xl), 9.6vw, var(--text-7xl)); }
+  .hero-word--name { font-size: clamp(var(--text-4xl), 9vw, var(--text-7xl)); }
+  .hero-word--work { font-size: clamp(var(--text-3xl), 6.6vw, var(--text-6xl)); }
+  .hero-portrait { top: auto; bottom: 0; left: 50%; height: min(84%, 44vw, 580px); transform: translateX(-50%); }
+  .section-heading { gap: 4%; }
+  .section-heading__main { gap: 20px; }
+  .section-heading__main h2 { font-size: clamp(var(--text-3xl), 5vw, var(--text-4xl)); }
+  .section-heading__main p { flex: 0 1 230px; max-width: 230px; }
+  .tool-card { padding: 18px 14px 20px; }
+  .tool-card h3 { font-size: clamp(var(--text-base), 2.1vw, var(--text-lg)); }
+  .tag { font-size: 11px; padding: 5px 8px; }
+  .dip-feature { padding: 30px 4%; gap: 28px; }
+  .project-grid--three .project-info__meta,
+  .project-grid--four .project-info__meta {
+    align-items: flex-start;
+    line-height: 1.5;
+    min-height: 3em;
+  }
+  .contact-section {
+    grid-template-columns: 1fr auto;
+    gap: 18px 24px;
+    align-items: start;
+  }
+  .contact-heading { grid-column: 1; grid-row: 1; }
+  .contact-side {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    white-space: nowrap;
+  }
+  .contact-copy { grid-column: 1 / -1; grid-row: 2; }
+  .contact-actions { flex-wrap: wrap; }
+}
+
