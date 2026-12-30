@@ -1,20 +1,128 @@
-import { memo, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { m } from 'motion/react';
 import { Reveal } from '../components/Reveal.jsx';
 import { SectionHeading } from '../components/SectionHeading.jsx';
 import { ToolTag } from '../components/ToolTag.jsx';
 import { foundations } from '../data/portfolio.js';
+import { triggerWaveForGroup } from '../hooks/useMobileWave.js';
+import { isAnchorScrolling, scrollByImmediate } from '../hooks/useSmoothScroll.js';
 
 const EASE = [0.22, 1, 0.36, 1];
 const VIEWPORT = { once: true, amount: 0.14 };
 
 export const ToolkitSection = memo(function ToolkitSection({ syncedToolGroups }) {
-  // On mobile (<=600px) groups are collapsible accordions with the first group open by default.
-  // On desktop/tablet CSS keeps all group bodies always visible.
-  const [openGroup, setOpenGroup] = useState(syncedToolGroups[0]?.index || '01');
+  // On mobile (<=600px), all three groups start closed and only one opens at a time.
+  // On desktop/tablet, CSS keeps all group bodies always visible.
+  const [openGroup, setOpenGroup] = useState('');
+  const [pulsingGroup, setPulsingGroup] = useState('');
+
+  const sectionRef = useRef(null);
+  const cardRefs = useRef(new Map());
+  const pulseTimerRef = useRef(0);
+  const scrollCompRef = useRef(null);
+  const openGroupRef = useRef(openGroup);
+  openGroupRef.current = openGroup;
+
+  useEffect(() => () => {
+    if (pulseTimerRef.current) window.clearTimeout(pulseTimerRef.current);
+  }, []);
+
+  // Scroll compensation when collapsing while the section is above the viewport (Safari-safe)
+  useLayoutEffect(() => {
+    const comp = scrollCompRef.current;
+    const section = sectionRef.current;
+    if (!comp || !section) return;
+    scrollCompRef.current = null;
+    const heightDelta = comp.heightBefore - section.offsetHeight;
+    const alreadyShifted = comp.scrollYBefore - window.scrollY;
+    const remaining = heightDelta - alreadyShifted;
+    if (Math.abs(remaining) > 1) {
+      scrollByImmediate(-remaining);
+    }
+  }, [openGroup]);
+
+  // Auto-collapse on mobile when whole section leaves viewport AND scrolling is idle for 150ms
+  useEffect(() => {
+    const section = sectionRef.current;
+    if (!section || typeof IntersectionObserver === 'undefined') return undefined;
+    const mobileQuery = window.matchMedia('(max-width: 600px)');
+
+    let isOutOfView = false;
+    let idleTimer = 0;
+
+    const tryCollapse = () => {
+      idleTimer = 0;
+      if (!mobileQuery.matches || !isOutOfView || !openGroupRef.current) return;
+      if (isAnchorScrolling()) return;
+
+      const rect = section.getBoundingClientRect();
+      if (rect.bottom <= 0) {
+        scrollCompRef.current = {
+          heightBefore: section.offsetHeight,
+          scrollYBefore: window.scrollY,
+        };
+      }
+      setOpenGroup('');
+    };
+
+    const scheduleCollapse = () => {
+      if (idleTimer) window.clearTimeout(idleTimer);
+      if (!isOutOfView || !openGroupRef.current || !mobileQuery.matches) return;
+      idleTimer = window.setTimeout(tryCollapse, 150);
+    };
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        isOutOfView = !entry.isIntersecting;
+        if (isOutOfView) {
+          scheduleCollapse();
+        } else if (idleTimer) {
+          window.clearTimeout(idleTimer);
+          idleTimer = 0;
+        }
+      },
+      { threshold: 0 },
+    );
+    observer.observe(section);
+
+    const onScroll = () => {
+      if (isOutOfView) scheduleCollapse();
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('scroll', onScroll);
+      if (idleTimer) window.clearTimeout(idleTimer);
+    };
+  }, []);
+
+  const handleToggleGroup = (index) => {
+    const willOpen = openGroup !== index;
+    setOpenGroup(willOpen ? index : '');
+    if (!willOpen) return;
+
+    if (pulseTimerRef.current) window.clearTimeout(pulseTimerRef.current);
+    setPulsingGroup(index);
+    pulseTimerRef.current = window.setTimeout(() => {
+      pulseTimerRef.current = 0;
+      setPulsingGroup('');
+    }, 420);
+
+    // Trigger wave + piano notes after the accordion body is visible (two frames)
+    if (window.matchMedia('(max-width: 600px)').matches) {
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          const cardEl = cardRefs.current.get(index);
+          if (cardEl) triggerWaveForGroup(cardEl);
+        });
+      });
+    }
+  };
 
   return (
-    <section className="toolkit-section frame-section" id="toolkit">
+    <section ref={sectionRef} className="toolkit-section frame-section" id="toolkit">
       <Reveal>
         <SectionHeading
           number="02"
@@ -27,10 +135,15 @@ export const ToolkitSection = memo(function ToolkitSection({ syncedToolGroups })
       <div className="tool-grid">
         {syncedToolGroups.map((group, idx) => {
           const isOpen = openGroup === group.index;
+          const isPulsing = pulsingGroup === group.index;
           const panelId = `toolkit-panel-${group.index}`;
           return (
             <m.article
-              className={`tool-card${isOpen ? ' tool-card--open' : ''}`}
+              ref={(el) => {
+                if (el) cardRefs.current.set(group.index, el);
+                else cardRefs.current.delete(group.index);
+              }}
+              className={`tool-card${isOpen ? ' tool-card--open' : ''}${isPulsing ? ' tool-card--pulse' : ''}`}
               key={group.index}
               initial={{ opacity: 0, y: 18 }}
               whileInView={{ opacity: 1, y: 0 }}
@@ -42,7 +155,7 @@ export const ToolkitSection = memo(function ToolkitSection({ syncedToolGroups })
                 className="tool-card__trigger"
                 aria-expanded={isOpen}
                 aria-controls={panelId}
-                onClick={() => setOpenGroup((prev) => (prev === group.index ? '' : group.index))}
+                onClick={() => handleToggleGroup(group.index)}
               >
                 <span className="tool-card__top">
                   <span className="tool-card__num">{group.index}</span>

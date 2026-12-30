@@ -135,7 +135,7 @@ function App() {
       if (event.target instanceof Element && event.target.closest('.audio-dock')) {
         return;
       }
-      if (!audioManager.getState().playing) {
+      if (!audioManager.isActuallyPlaying()) {
         audioManager.unlockAndPlay();
       }
     };

@@ -1,16 +1,21 @@
 /* Native <dialog> modal hosting the lazy-loaded mini iPhone Socials mockup */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getSocialById } from '../../data/socials.js';
+import { getSocialById, VISIBLE_SOCIALS } from '../../data/socials.js';
 import { setLenisPaused } from '../../hooks/useSmoothScroll.js';
 import { PhoneMockup } from './PhoneMockup.jsx';
 import { CloseIcon } from './SocialIcons.jsx';
 import './socials.css';
 
+const EXIT_MS = 180;
+
 export default function SocialsModal({ initialPlatformId, onClose }) {
   const dialogRef = useRef(null);
   const closedRef = useRef(false);
+  const exitTimerRef = useRef(0);
   const scrollStateRef = useRef({ htmlOverflow: '', bodyOverflow: '', scrollY: 0 });
   const [history, setHistory] = useState(() => [initialPlatformId]);
+  const [direction, setDirection] = useState(0);
+  const [isClosing, setIsClosing] = useState(false);
   const [announcement, setAnnouncement] = useState('');
 
   const currentId = history[history.length - 1];
@@ -26,7 +31,7 @@ export default function SocialsModal({ initialPlatformId, onClose }) {
     }
   }, []);
 
-  const handleClose = useCallback(() => {
+  const finishClose = useCallback(() => {
     if (closedRef.current) return;
     closedRef.current = true;
     const dialog = dialogRef.current;
@@ -36,6 +41,20 @@ export default function SocialsModal({ initialPlatformId, onClose }) {
     restoreScroll();
     onClose();
   }, [onClose, restoreScroll]);
+
+  const handleClose = useCallback(() => {
+    if (closedRef.current || exitTimerRef.current) return;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      finishClose();
+      return;
+    }
+    setIsClosing(true);
+    exitTimerRef.current = window.setTimeout(() => {
+      exitTimerRef.current = 0;
+      finishClose();
+    }, EXIT_MS);
+  }, [finishClose]);
 
   useEffect(() => {
     closedRef.current = false;
@@ -60,6 +79,10 @@ export default function SocialsModal({ initialPlatformId, onClose }) {
     }
 
     return () => {
+      if (exitTimerRef.current) {
+        window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = 0;
+      }
       if (dialog && dialog.open) {
         dialog.close();
       }
@@ -68,27 +91,36 @@ export default function SocialsModal({ initialPlatformId, onClose }) {
   }, [initialPlatformId, restoreScroll]);
 
   const handleSelectPlatform = useCallback((nextId) => {
+    if (isClosing) return;
     const nextPlatform = getSocialById(nextId);
     if (!nextPlatform) return;
     setHistory((prev) => {
-      if (prev[prev.length - 1] === nextId) return prev;
+      const prevId = prev[prev.length - 1];
+      if (prevId === nextId) return prev;
+      const fromIdx = VISIBLE_SOCIALS.findIndex((item) => item.id === prevId);
+      const toIdx = VISIBLE_SOCIALS.findIndex((item) => item.id === nextId);
+      setDirection(toIdx >= fromIdx ? 1 : -1);
       return [...prev, nextId];
     });
     setAnnouncement(`Switched to ${nextPlatform.label} preview`);
-  }, []);
+  }, [isClosing]);
 
   const handleBack = useCallback(() => {
+    if (isClosing) return;
     if (history.length <= 1) {
       handleClose();
       return;
     }
     const prevId = history[history.length - 2];
+    const currentIdx = VISIBLE_SOCIALS.findIndex((item) => item.id === currentId);
+    const prevIdx = VISIBLE_SOCIALS.findIndex((item) => item.id === prevId);
+    setDirection(prevIdx >= currentIdx ? 1 : -1);
     const prevPlatform = getSocialById(prevId);
     setHistory((prev) => prev.slice(0, -1));
     if (prevPlatform) {
       setAnnouncement(`Returned to ${prevPlatform.label} preview`);
     }
-  }, [handleClose, history]);
+  }, [currentId, handleClose, history, isClosing]);
 
   const handleBackdropClick = (event) => {
     if (event.target === dialogRef.current) {
@@ -106,7 +138,7 @@ export default function SocialsModal({ initialPlatformId, onClose }) {
   return (
     <dialog
       ref={dialogRef}
-      className="socials-dialog"
+      className={`socials-dialog${isClosing ? ' socials-dialog--closing' : ''}`}
       aria-label="Social profiles phone preview"
       onClick={handleBackdropClick}
       onCancel={handleCancel}
@@ -123,6 +155,7 @@ export default function SocialsModal({ initialPlatformId, onClose }) {
 
         <PhoneMockup
           platform={platform}
+          direction={direction}
           canGoBack={history.length > 1}
           onBack={handleBack}
           onSelectPlatform={handleSelectPlatform}

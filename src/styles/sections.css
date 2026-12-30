@@ -1624,9 +1624,9 @@
 
 /* Floating minimal audio dock — collapsed to a compact 44px pill at rest, hidden when menu is open */
 :root[data-menu-open='true'] .audio-dock {
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
 }
 .audio-dock {
   position: fixed;
@@ -1643,6 +1643,7 @@
   transition: border-color 200ms ease, opacity 180ms ease;
 }
 .audio-dock__toggle {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1733,6 +1734,22 @@
 .audio-dock--playing .audio-wave i {
   background: var(--ink);
   animation: audioWaveBar 0.9s ease-in-out infinite;
+}
+.audio-dock--waiting .audio-wave i {
+  background: var(--muted);
+}
+.audio-dock--muted .audio-wave i {
+  opacity: 0.35;
+}
+.audio-dock__dot {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ink);
+  pointer-events: none;
 }
 .audio-dock--playing .audio-wave i:nth-child(2) { animation-delay: 0.18s; }
 .audio-dock--playing .audio-wave i:nth-child(3) { animation-delay: 0.36s; }

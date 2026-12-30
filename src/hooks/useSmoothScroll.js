@@ -7,6 +7,21 @@ const HEADER_OFFSET = -66;
 let activeLenis = null;
 let pausedReasons = new Set();
 const scrollListeners = new Set();
+let anchorScrollingUntil = 0;
+
+export function isAnchorScrolling() {
+  return typeof performance !== 'undefined' && performance.now() < anchorScrollingUntil;
+}
+
+export function scrollByImmediate(deltaY) {
+  if (!deltaY) return;
+  const nextY = Math.max(0, window.scrollY + deltaY);
+  if (activeLenis) {
+    activeLenis.scrollTo(nextY, { immediate: true });
+  } else {
+    window.scrollTo(0, nextY);
+  }
+}
 
 export function setLenisPaused(reason, paused) {
   if (paused) {
@@ -32,6 +47,9 @@ function scrollToHash(hash, { immediate = false } = {}) {
   const target = document.querySelector(hash);
   if (!target) return false;
   const offset = hash === '#home' ? 0 : HEADER_OFFSET;
+  if (!immediate) {
+    anchorScrollingUntil = performance.now() + 1300;
+  }
 
   if (activeLenis) {
     activeLenis.scrollTo(target, { offset, immediate, duration: immediate ? 0 : 1.15 });

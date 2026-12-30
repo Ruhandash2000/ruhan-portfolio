@@ -1,4 +1,4 @@
-/* Single source of truth for Socials modal platforms (real profile screenshots under public/images/socials/) */
+/* Single source of truth for Socials modal platforms (visitor-view captures only under public/images/socials/) */
 import { safeHttpsUrl } from './githubSync.js';
 
 export const SOCIAL_PLATFORMS = [
@@ -7,12 +7,8 @@ export const SOCIAL_PLATFORMS = [
     label: 'Instagram',
     url: 'https://www.instagram.com/ruhandibyadash',
     visible: true,
-    screenshot: {
-      src: '/images/socials/instagram.jpg',
-      webp: '/images/socials/instagram.webp',
-      width: 320,
-      height: 2000,
-    },
+    // Cleared until a clean visitor-view capture is provided (previous capture showed Edit profile / Ad tools / Insights)
+    screenshot: null,
     screenshotAlt: "Ruhan's Instagram profile screenshot",
   },
   {
@@ -20,19 +16,12 @@ export const SOCIAL_PLATFORMS = [
     label: 'Facebook',
     url: 'https://www.facebook.com/RuhanDibyaDash',
     visible: true,
+    // Single consistent visitor-view capture across both themes (facebooknew.png/facebook-dark showed "Exit view as" owner banner)
     screenshot: {
-      light: {
-        src: '/images/socials/facebook.jpg',
-        webp: '/images/socials/facebook.webp',
-        width: 115,
-        height: 2000,
-      },
-      dark: {
-        src: '/images/socials/facebooknew.png',
-        webp: '/images/socials/facebook-dark.webp',
-        width: 374,
-        height: 6879,
-      },
+      src: '/images/socials/facebook.jpg',
+      webp: '/images/socials/facebook.webp',
+      width: 115,
+      height: 2000,
     },
     screenshotAlt: "Ruhan's Facebook profile screenshot",
   },

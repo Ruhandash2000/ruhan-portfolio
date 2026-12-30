@@ -2,7 +2,7 @@
 import { getSharedAudioContext, probeSharedAudioContext, unlockSharedAudioContext } from './sharedAudioContext.js';
 
 const STORAGE_KEY = 'ruhan-audio-prefs';
-const LOADER_MUSIC_VOLUME = 0.06;
+const LOADER_MUSIC_VOLUME = 0.12;
 
 /* Exact 9 tracks in public/Music/ (including 3 CC-BY 4.0 tracks) with analyzed loopStart & loopEnd timestamps */
 export const TRACK_POOL = [
@@ -154,16 +154,47 @@ function createAudioManager() {
     }
   };
 
+  const isActuallyPlaying = () =>
+    Boolean(
+      state.enabled &&
+      !state.muted &&
+      ctxRef &&
+      ctxRef.state === 'running' &&
+      audioEl &&
+      !audioEl.paused,
+    );
+
+  const syncPlayingState = () => {
+    const nextPlaying = isActuallyPlaying();
+    if (nextPlaying !== state.playing) {
+      state = { ...state, playing: nextPlaying };
+      notify();
+    }
+  };
+
+  const logPlayError = (err) => {
+    if (import.meta.env?.DEV) {
+      console.warn('[audioManager] play() rejected:', err?.name || err);
+    }
+  };
+
   const recoverPlayback = () => {
     if (typeof document !== 'undefined' && document.hidden) return;
-    if (!state.enabled || state.muted || !state.playing) return;
+    if (!state.enabled || state.muted || !hasUserGesture) return;
     if (ctxRef && (ctxRef.state === 'suspended' || ctxRef.state === 'interrupted')) {
-      ctxRef.resume().catch(() => {});
+      ctxRef.resume().then(syncPlayingState).catch(logPlayError);
     }
     if (audioEl && activeTrack && audioEl.paused) {
-      audioEl.play().catch(() => {});
+      audioEl.play().then(syncPlayingState).catch((err) => {
+        logPlayError(err);
+        syncPlayingState();
+      });
+    } else {
+      syncPlayingState();
     }
-    rampGain(targetGain(), 0.22);
+    if (isActuallyPlaying()) {
+      rampGain(targetGain(), 0.22);
+    }
   };
 
   const ensureAudioGraph = () => {
@@ -192,6 +223,10 @@ function createAudioManager() {
       }
     });
 
+    el.addEventListener('playing', syncPlayingState);
+    el.addEventListener('pause', syncPlayingState);
+    el.addEventListener('ended', syncPlayingState);
+
     el.addEventListener('error', () => {
       if (activeTrack) {
         phaseTracks.delete(state.phase);
@@ -208,11 +243,20 @@ function createAudioManager() {
     gain.connect(ctx.destination);
 
     ctx.addEventListener('statechange', () => {
-      if (ctx.state === 'running' && state.enabled && !state.muted && state.playing && !document.hidden) {
+      if (ctx.state === 'running' && state.enabled && !state.muted && hasUserGesture && !document.hidden) {
         if (el.paused && activeTrack) {
-          el.play().catch(() => {});
+          el.play().then(syncPlayingState).catch((err) => {
+            logPlayError(err);
+            syncPlayingState();
+          });
+        } else {
+          syncPlayingState();
         }
-        rampGain(targetGain(), 0.2);
+        if (isActuallyPlaying()) {
+          rampGain(targetGain(), 0.2);
+        }
+      } else {
+        syncPlayingState();
       }
     });
 
@@ -310,11 +354,12 @@ function createAudioManager() {
         playPromise
           .then(() => {
             if (seq !== transitionSeq) return;
-            state = { ...state, playing: true, unavailable: false };
+            state = { ...state, playing: isActuallyPlaying(), unavailable: false };
             rampGain(targetGain(), 0.38);
             notify();
           })
-          .catch(() => {
+          .catch((err) => {
+            logPlayError(err);
             if (seq !== transitionSeq) return;
             state = { ...state, playing: false };
             notify();
@@ -380,8 +425,20 @@ function createAudioManager() {
     if (!state.enabled || state.muted) return;
     unlockSharedAudioContext();
     hasUserGesture = true;
-    if (audioEl && activeTrack && !audioEl.paused) {
-      recoverPlayback();
+    if (isActuallyPlaying()) return;
+    if (ctxRef && ctxRef.state !== 'running') {
+      ctxRef.resume().then(syncPlayingState).catch(logPlayError);
+    }
+    if (audioEl && activeTrack && audioEl.paused) {
+      audioEl.play()
+        .then(() => {
+          syncPlayingState();
+          if (isActuallyPlaying()) rampGain(targetGain(), 0.22);
+        })
+        .catch((err) => {
+          logPlayError(err);
+          syncPlayingState();
+        });
       return;
     }
     playPhase(state.phase);
@@ -446,10 +503,11 @@ function createAudioManager() {
   }
 
   return {
-    getState: () => ({ ...state }),
+    getState: () => ({ ...state, playing: isActuallyPlaying() }),
+    isActuallyPlaying,
     subscribe: (fn) => {
       listeners.add(fn);
-      fn({ ...state });
+      fn({ ...state, playing: isActuallyPlaying() });
       return () => listeners.delete(fn);
     },
     setContext,

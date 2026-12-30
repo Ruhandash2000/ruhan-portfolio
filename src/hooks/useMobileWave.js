@@ -7,6 +7,43 @@ const ITEM_SELECTOR = '.tag--interactive, .foundation-list li, .dip-kernel__cell
 
 const clamp = (val, min, max) => Math.min(max, Math.max(min, val));
 
+const wavePopTimers = new Map();
+const manualWaveTimers = new WeakMap();
+
+export function triggerWaveForGroup(groupEl) {
+  if (!groupEl || typeof window === 'undefined') return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  const existingList = manualWaveTimers.get(groupEl);
+  if (existingList) {
+    existingList.forEach((id) => window.clearTimeout(id));
+  }
+
+  const items = Array.from(groupEl.querySelectorAll(ITEM_SELECTOR));
+  if (items.length === 0) return;
+
+  const stepMs = 76;
+  const holdMs = 420;
+  const scheduled = items.map((item, index) =>
+    window.setTimeout(() => {
+      const prevTimer = wavePopTimers.get(item);
+      if (prevTimer) window.clearTimeout(prevTimer);
+      item.classList.remove('is-popped');
+      void item.offsetWidth;
+      item.classList.add('is-popped');
+      const t = window.setTimeout(() => {
+        item.classList.remove('is-popped');
+        wavePopTimers.delete(item);
+      }, holdMs);
+      wavePopTimers.set(item, t);
+      if (index < 6 && index % 2 === 0) {
+        playPianoStroke(item, { minGapMs: 85, gainScale: 0.78 });
+      }
+    }, 40 + index * stepMs),
+  );
+  manualWaveTimers.set(groupEl, scheduled);
+}
+
 export function useMobileWave() {
   useEffect(() => {
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;

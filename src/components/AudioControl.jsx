@@ -1,31 +1,62 @@
-/* Minimal floating audio control — collapsed to 44x44 by default so it never covers links or headings */
+/* Minimal audio control with 3 states (playing, muted by user, waiting for tap) */
 import { useEffect, useState } from 'react';
 import { audioManager } from '../utils/audioManager.js';
 
-export function AudioControl({ menuOpen = false }) {
+export function AudioControl({
+  menuOpen = false,
+  expanded: controlledExpanded,
+  onExpandedChange,
+}) {
   const [audio, setAudio] = useState(() => audioManager.getState());
-  const [expanded, setExpanded] = useState(false);
+  const [internalExpanded, setInternalExpanded] = useState(false);
+
+  const isControlled = typeof controlledExpanded === 'boolean';
+  const expanded = isControlled ? controlledExpanded : internalExpanded;
+  const setExpanded = (next) => {
+    const val = typeof next === 'function' ? next(expanded) : next;
+    if (onExpandedChange) {
+      onExpandedChange(val);
+    }
+    if (!isControlled) {
+      setInternalExpanded(val);
+    }
+  };
 
   useEffect(() => audioManager.subscribe(setAudio), []);
 
-  useEffect(() => {
-    if (menuOpen) setExpanded(false);
-  }, [menuOpen]);
+  const isMuted = audio.muted || !audio.enabled;
+  const isPlaying = audio.playing && !isMuted;
+  const isWaiting = !isMuted && !isPlaying;
+  const volPercent = isMuted ? 0 : Math.round(audio.volume * 100);
 
-  const isActive = audio.playing && !audio.muted;
-  const volPercent = audio.muted ? 0 : Math.round(audio.volume * 100);
+  const dockClasses = [
+    'audio-dock',
+    isPlaying ? 'audio-dock--playing' : '',
+    isMuted ? 'audio-dock--muted' : '',
+    isWaiting ? 'audio-dock--waiting' : '',
+    expanded ? 'audio-dock--open' : '',
+  ].filter(Boolean).join(' ');
+
+  const toggleLabel = isPlaying
+    ? `${audio.label} — playing, mute portfolio music`
+    : isMuted
+      ? 'Music muted by you — unmute and play portfolio music'
+      : 'Waiting for tap — press to start portfolio music';
 
   return (
     <div
-      className={`audio-dock${isActive ? ' audio-dock--playing' : ''}${expanded ? ' audio-dock--open' : ''}`}
-      onMouseLeave={() => setExpanded(false)}
+      className={dockClasses}
+      data-menu-open={menuOpen ? 'true' : undefined}
+      onMouseLeave={() => {
+        if (!menuOpen) setExpanded(false);
+      }}
     >
       <button
         type="button"
         className="audio-dock__toggle"
         onClick={() => audioManager.togglePlay()}
-        aria-pressed={isActive}
-        aria-label={isActive ? `${audio.label} — mute portfolio music` : `${audio.label} — play portfolio music`}
+        aria-pressed={isPlaying}
+        aria-label={toggleLabel}
       >
         <span className="audio-wave" aria-hidden="true">
           <i />
@@ -33,6 +64,7 @@ export function AudioControl({ menuOpen = false }) {
           <i />
           <i />
         </span>
+        {isWaiting && <span className="audio-dock__dot" aria-hidden="true" />}
       </button>
 
       <div id="audio-dock-panel" className="audio-dock__panel" aria-hidden={!expanded}>
