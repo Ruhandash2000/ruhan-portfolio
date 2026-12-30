@@ -8,6 +8,8 @@
     "dev:worker": "wrangler dev",
     "build": "node scripts/generate-asset-sizes.mjs && vite build",
     "preview": "vite preview",
+    "test": "node --test worker/index.test.js scripts/sync-github.test.mjs tests/security-hardening.test.mjs",
+    "test:e2e": "playwright test",
     "test:worker": "node --test worker/index.test.js",
     "test:sync": "node --test scripts/sync-github.test.mjs",
     "test:security": "node --test tests/security-hardening.test.mjs"

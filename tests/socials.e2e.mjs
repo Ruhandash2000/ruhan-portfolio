@@ -1,15 +1,13 @@
 /* Playwright E2E verification for real-screenshot Socials mini iPhone <dialog> modal */
-import { createRequire } from 'node:module';
+import { chromium } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-
-const require = createRequire(import.meta.url);
-const { chromium } = require("c:/Users/ruhan/.gemini/antigravity-ide/scratch/Ruhan's Porfolio/node_modules/playwright");
 
 const PORT = 8791;
 const BASE_URL = `http://127.0.0.1:${PORT}/`;
-const OUT_DIR = process.env.SOCIALS_SCREENSHOT_DIR || path.resolve(process.cwd(), 'scratch-socials-e2e');
+const OUT_DIR = process.env.SOCIALS_SCREENSHOT_DIR || path.join(os.tmpdir(), 'ruhan-portfolio-socials-e2e');
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
 const EXPECTED_PLATFORMS = [

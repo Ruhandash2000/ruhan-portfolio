@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 const FRAME_DIR =
-  'C:/Users/ruhan/.gemini/antigravity/brain/283ea42b-034d-40f0-9046-6a165e5b0008/scratch/vortex-frames';
+  process.env.VORTEX_FRAME_DIR || path.join(os.tmpdir(), 'ruhan-portfolio-vortex-frames');
 
 const VIEWPORTS = [
   { name: 'mobile-390x844', width: 390, height: 844 },
