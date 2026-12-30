@@ -5,3 +5,6 @@ dist/
 .env.*
 !.env.example
 capture-raw/
+test-results/
+scratch-socials-e2e/
+docs/review-screenshots/
