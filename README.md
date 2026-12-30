@@ -64,16 +64,50 @@ A React 19 + Vite 6 monochrome editorial portfolio for Ruhan Dash Dibya (Backend
     │   └── preloaderAudio.js        # Preloader catch/tension/blast synthesizer
     └── styles/
         ├── fonts.css                # Self-hosted WOFF2 @font-face + metric-matched fallbacks
-        ├── tokens.css               # Color palettes (Day & Night), 1.25 type scale & base reset
+        ├── tokens.css               # Color palettes (Day & Night), phone surface tokens, 1.25 type scale & reset
         ├── preloader.css            # Preloader layout, orbital rings & progress bar
-        ├── sections.css             # Desktop layout for Header, Hero, About..Footer
-        └── responsive.css           # Desktop (>=1200), Tablet (601-1100), Mobile (<=600) & coarse pointer
+        ├── sections.css             # Ordered @import index for sections/01..06
+        ├── sections/                # 01-header, 02-hero, 03-about-stack, 04-work, 05-studies-dip, 06-contact-footer-audio
+        ├── responsive.css           # Ordered @import index for responsive/01..04
+        └── responsive/              # 01-desktop-tablet, 02-phone, 03-landscape-phone, 04-coarse-reduced-motion
 ```
 
 ## Run & Test Locally
 
-1. Install dependencies: `npm install`
+1. Install dependencies: `npm ci`
 2. Start Vite dev server: `npm run dev`
 3. Build for production (generates `worker/asset-sizes.js` + `dist/`): `npm run build`
-4. Run Worker range/header unit tests: `npm run test:worker`
-5. Preview with Cloudflare Workers locally: `npx wrangler dev`
+4. Run unit & security tests (Worker, GitHub sync, security): `npm test`
+5. Run Playwright loader E2E tests: `npm run test:e2e`
+6. Preview with Cloudflare Workers locally: `npm run dev:worker`
+
+## How to edit later
+
+| To change... | Edit file | Notes |
+| :--- | :--- | :--- |
+| Text, bio, studies, links | `src/data/portfolio.js` | Also update `index.html` `<noscript>` if bio or email changes. |
+| Projects | `src/data/portfolio.js` | Add entries to `projects`; auto-synced repos come from `src/data/github-sync.json`. |
+| Stack tools, brand colors, icons | `src/data/toolRegistry.js`, `src/data/toolIcons.jsx` | Do not add Google Cloud or Cloudflare to public skills. |
+| Socials & screenshots | `src/data/socials.js`, `public/images/socials/` | Use clean visitor-view captures only (no owner banners or notifications). |
+| Hero photos | `public/images/hero-portrait.{png,avif,webp}` | Dark theme uses `hero-portrait-dark.{png,avif,webp}`. |
+| Demo videos & posters | `public/videos/*.mp4`, `public/images/*-poster.*` | Run `npm run build` afterwards so `worker/asset-sizes.js` stays in sync. |
+| Résumé PDF | `public/documents/Ruhan_Dash_Dibya_Resume.pdf` | Keep filename identical or update `SITE_LINKS.resumePdf` in `src/data/portfolio.js`. |
+| Music tracks & credits | `public/Music/*.m4a`, `src/utils/audioManager.js` | Run `npm run build` to refresh `worker/asset-sizes.js`. |
+| Theme colors & tokens | `src/styles/tokens.css` | `:root` for Day, `:root[data-theme='dark']` for Night. |
+| Desktop layout styles | `src/styles/sections/01..06-*.css` | One file per section; keep imports ordered in `sections.css`. |
+| Tablet & phone styles | `src/styles/responsive/01..04-*.css` | Phone-only edits go in `02-phone.css` (`@media (max-width: 600px)`). |
+
+### CSS import order (why it matters)
+`src/main.jsx` loads stylesheets in strict cascade order: `tokens.css` -> `preloader.css` -> `sections.css` -> `responsive.css`. Inside `sections.css` (`01`–`06`) and `responsive.css` (`01`–`04`), later files intentionally override earlier ones—do not reorder `@import` lines unless you intend to change the cascade.
+
+### Preview, test, commit, deploy & roll back
+1. **Preview:** `npm run dev` (or `npm run build` then `npm run dev:worker` for Worker headers & byte ranges).
+2. **Test:** `npm test` (worker, sync, security) and `npm run test:e2e` (Playwright loader suite).
+3. **Commit:** `git add <files>` then `git commit -m "your message"`.
+4. **Deploy (manual only):** `npx --no-install wrangler deploy` (or push to `main` and trigger `workflow_dispatch` on GitHub if secrets are set).
+5. **Roll back:** `npx --no-install wrangler rollback`.
+
+### Never commit
+- API tokens, `.env` / `.env.*` secrets, or private keys.
+- Private or owner-view screenshots (`capture-raw/`).
+- Test/audit artifacts (`test-results/`, `scratch-socials-e2e/`, `docs/review-screenshots/`).
