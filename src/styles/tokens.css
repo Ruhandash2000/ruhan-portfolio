@@ -92,19 +92,27 @@
   --dip-border: rgba(242, 242, 236, 0.22);
   --dip-cell-active-bg: #f2f2ec;
   --dip-cell-active-ink: #111210;
+  --phone-surface-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.024) 100%);
+  --phone-chip-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.032) 100%);
+  --phone-surface-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.11);
 }
 
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
+
 html {
   background: var(--paper);
   scrollbar-width: thin;
   scrollbar-color: var(--line-dark) transparent;
 }
+
 :root[data-tab-hidden='true'] *,
 :root[data-tab-hidden='true'] *::before,
 :root[data-tab-hidden='true'] *::after {
   animation-play-state: paused !important;
 }
+
 .is-offscreen,
 .is-offscreen::before,
 .is-offscreen::after,
@@ -113,12 +121,35 @@ html {
 .is-offscreen *::after {
   animation-play-state: paused !important;
 }
-::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--line-dark); border-radius: 999px; }
-::-webkit-scrollbar-thumb:hover { background: var(--muted); }
-html.lenis, html.lenis body { height: auto; scroll-behavior: auto; }
-.lenis.lenis-smooth { scroll-behavior: auto !important; }
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--line-dark);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--muted);
+}
+
+html.lenis,
+html.lenis body {
+  height: auto;
+  scroll-behavior: auto;
+}
+
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
 body {
   margin: 0;
   min-width: 320px;
@@ -132,13 +163,15 @@ body {
   transition: background-color 260ms ease, color 260ms ease;
 }
 
-h1, h2 {
+h1,
+h2 {
   font-family: var(--font-display);
   font-weight: 400;
   letter-spacing: -0.035em;
 }
 
-h3, h4 {
+h3,
+h4 {
   font-family: var(--font-sans);
 }
 
@@ -148,6 +181,11 @@ h3, h4 {
   animation: none;
   mix-blend-mode: normal;
 }
-::view-transition-old(root) { z-index: 1; }
-::view-transition-new(root) { z-index: 9999; }
 
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
